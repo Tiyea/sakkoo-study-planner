@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123c3b">
+  <title>{% block title %}Sakkoo Study Planner{% endblock %}</title>
+  <link rel="icon" href="/static/crest.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css?v=alborz-1">
+  <script src="/static/htmx.min.js"></script>
+</head>
+<body class="page-{{ active|default('error') }}">
+{% from "folio.html" import icon %}
+<a class="skip" href="#content">Skip to content</a>
+<header class="shelf">
+  <div class="brand">
+    <img src="/static/crest.svg" alt="" width="44" height="44">
+    <div>Sakkoo<span>Study Planner</span></div>
+  </div>
+  <nav aria-label="Main navigation">
+    {% for section,links in [
+      ('Study',[('planner','Planner','planner'),('library','Library','library'),('import','Week import','import'),('calendar','Calendar','calendar')]),
+      ('Workspace',[('setup','Setup','setup'),('diag','Diagnostics','diagnostics')])
+    ] %}
+      <div class="nav-group">
+        <span class="eyebrow">{{ section }}</span>
+        {% for key, label, slug in links %}
+          <a href="/{{ slug }}"{% if active == key %} class="active" aria-current="page"{% endif %}>
+            {{ icon(key) }}{{ label }}
+          </a>
+        {% endfor %}
+      </div>
+    {% endfor %}
+  </nav>
+  <div class="zone">
+    <div>{{ icon('clock') }}Asia/Tehran</div>
+    <span>Local only · Sat–Fri</span>
+  </div>
+</header>
+<main id="content" tabindex="-1">
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

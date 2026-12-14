@@ -1,0 +1,66 @@
+<div id="videos-table">
+<div class="scroller"><table class="grid lessons">
+  <thead><tr>
+    <th style="width:26px"><span class="sr">Select</span></th>
+    <th>Course</th><th>Section</th><th>#</th><th>Title</th><th>Min</th><th>Status</th><th>Mark as watched</th>
+  </tr></thead>
+  <tbody>
+  {% for v in rows %}
+    <tr class="{{ 'removed' if v.removed }}">
+      <td><input type="checkbox" aria-label="Select {{ v.title }}" onchange="toggleSel(this, {{ v.id }})"
+                 {{ 'checked' if v.id in selected_ids }}></td>
+      <td class="mono">{{ v.course_id }}</td>
+      <td><span dir="rtl" class="sec">{{ v.section_title }}</span></td>
+      <td class="pnum">#{{ v.position }}</td>
+      <td><span dir="rtl">{{ v.title }}</span></td>
+      <td class="mono">{{ v.minutes if v.minutes is not none else '—' }}</td>
+      <td>
+        <span class="status-pill st-{{ v.status }}" aria-live="polite" title="Saved: {{ v.status }}">{{ v.status }}</span>
+        <select class="st-sel" aria-label="Status for {{ v.title }}" data-vid="{{ v.id }}" onchange="setStatus(this)">
+          {% for s in ('unwatched','watched','skipped') %}
+          <option value="{{ s }}" {{ 'selected' if v.status == s }}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </td>
+      <td><a href="#" class="up-to" aria-label="Mark through {{ v.title }} watched" title="mark up to here watched" onclick="markUpTo({{ v.id }});return false">Through this part</a></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="8" class="hint" style="text-align:center;padding:20px">
+      No videos match these filters.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% if pages > 1 %}
+<div class="row" style="margin-top:12px;justify-content:center">
+  {% for p in range(1, pages + 1) %}
+    <a class="pg {{ 'cur' if p == page }}" href="#"
+       onclick="goPage({{ p }});return false">{{ p }}</a>
+  {% endfor %}
+</div>
+{% endif %}
+</div>
+<script>
+function setStatus(sel) {
+  const vid = sel.dataset.vid, status = sel.value;
+  fetch(`/api/videos/${vid}/status`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+    body: `status=${status}`,
+  }).then(r => r.json()).then(j => {
+    if (j.ok) {
+      const pill = sel.closest('td').querySelector('.status-pill');
+      pill.className = 'status-pill st-' + status;
+      pill.textContent = status;
+      pill.title = 'Saved: ' + status;
+    } else { alert(j.error || 'failed'); }
+  });
+}
+function goPage(p) {
+  const q = new URLSearchParams({q:document.getElementById('fq').value,
+    course:document.getElementById('fcourse').value,
+    status:document.getElementById('fstatus').value, page:p});
+  fetch('/library/videos?'+q).then(r=>r.text()).then(h=>{
+    document.getElementById('videos-table-wrap').innerHTML=h;
+  });
+}
+</script>

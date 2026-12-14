@@ -1,0 +1,33 @@
+<div id="behind-box">
+  <a class="shortcut" href="/planner/catch-up">Compare with overdue PDF work →</a>
+  <p class="hint" style="margin-bottom:12px">Unwatched videos before your
+    furthest watched-or-scheduled video in each <b>course + year</b> track.
+    <code>skipped</code> never counts. Minutes left use your playback speed and saved position, without padding.</p>
+  {% for b in behind %}
+  <div class="day-block track">
+    <div class="day-h">{{ b.subject }}{% if b.year != 'untagged' %}
+      <span dir="rtl" class="hint" style="font-weight:400">— {{ b.year }}</span>{% endif %}
+      <span class="hint" style="font-weight:400"> ·
+        {{ b.videos|length }} behind · {% if b.remaining.minutes is not none %}{{ b.remaining.minutes }} min{% endif %}
+        {% if b.remaining.unknown %}{{ '+ ' if b.remaining.minutes is not none }}{{ b.remaining.unknown }} unknown{% endif %}</span>
+      {% if b.sections|length > 1 %}
+      <span class="hint" style="font-weight:400;display:block">across:
+        {% for s in b.sections %}<span dir="rtl">{{ s }}</span>{{ ' · ' if not loop.last }}{% endfor %}</span>
+      {% endif %}</div>
+    <table class="grid tracks">
+      <thead><tr><th>Video ID</th><th>Video title</th><th>Full min</th><th>Left</th></tr></thead>
+      {% for v in b.videos %}
+      {% set item = b.remaining.rows[loop.index0] %}
+      <tr>
+        <td class="mono" style="width:70px">{{ v.id }}</td>
+        <td><span dir="rtl">{{ v.title }}</span></td>
+        <td class="mono" style="width:60px">{{ v.minutes or '—' }}</td>
+        <td>{{ (item.minutes|string ~ ' min') if item.minutes is not none else 'Unknown · ' ~ item.note }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% else %}
+    <p class="hint" style="text-align:center;padding:20px">Nothing behind — nice.</p>
+  {% endfor %}
+</div>

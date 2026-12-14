@@ -1,0 +1,11 @@
+{% if auth_url %}
+<div class="msg ok">A sign-in tab is opening…
+  <a href="{{ auth_url }}" target="_blank">open it manually if it didn't</a>.</div>
+<script>window.open({{ auth_url|tojson }}, "_blank");</script>
+{% endif %}
+<div id="oauth-poll">
+  <div class="row" style="margin-top:8px"><span class="spinner"></span>
+    <span class="hint">waiting for Google sign-in…</span></div>
+  <span hx-get="/api/google/connect-status" hx-trigger="every 2s" hx-target="#oauth-poll"
+        hx-swap="outerHTML" style="display:none"></span>
+</div>

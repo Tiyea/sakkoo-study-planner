@@ -1,0 +1,18 @@
+{% if courses %}
+<div class="msg ok">Package preview — {{ count }} courses found. No saved courses or videos were updated.
+  Use <a href="/library">Library → Sync library</a> to refresh the video library.</div>
+<table class="grid" style="margin-top:10px">
+  <thead><tr><th>ID</th><th>Course</th><th>Teacher</th><th>Listed min</th></tr></thead>
+  <tbody>
+  {% for c in courses %}
+    <tr><td class="mono">{{ c.id }}</td>
+        <td><span dir="rtl">{{ c.title }}</span></td>
+        <td><span dir="rtl">{{ c.teacher or '—' }}</span></td>
+        <td class="mono">{{ c.listed_minutes or '—' }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="msg error">Package preview found no courses. No saved courses or videos were updated.
+  Re-test your Sakkoo cookie in Setup, then retry. If this continues, check Diagnostics.</div>
+{% endif %}

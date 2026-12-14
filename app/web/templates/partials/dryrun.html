@@ -1,0 +1,8 @@
+<section class="msg"><b>Calendar dry-run · {{ s.date }}</b>
+<p>{{ s.count }} in-window events · {{ s.existing }} previously synchronized · {{ s.skipped }} outside the window.</p>
+{% if s.blocks %}<details><summary>Preview events and colors</summary><ol>{% for b in s.blocks %}<li>
+<bdi>{{ b.subject or 'Rest' }}</bdi> · {{ b.length_min }}m{% if b.color_id %} · Google color {{ b.color_id }}{% endif %}
+</li>{% endfor %}</ol></details>
+<form hx-post="/api/calendar/push" hx-target="#cal-out"><input type="hidden" name="plan_day_id" value="{{ plan_day_id }}">
+<input type="hidden" name="token" value="{{ s.token }}"><button class="btn">Confirm manual push</button></form>{% endif %}
+<form action="/api/plan/ics" method="post"><input type="hidden" name="plan_day_id" value="{{ plan_day_id }}"><button class="btn secondary">Download full plan (.ics)</button></form></section>

@@ -1,0 +1,129 @@
+{% for p in plans %}
+<div class="day-block" data-day="{{ p.day }}">
+  <div class="day-h">{{ p.day_en }} <span dir="rtl">{{ p.day_fa }}</span>
+    <span class="hint" style="font-weight:400">— {{ p.date }} ·
+      {{ (p.study_min/60)|round(1) }}h study · {{ p.rest_min }}m rest · window {{ p.win_label }}
+      {% if p.study_min > p.win_min %}· <b style="color:var(--warn)">+{{ ((p.study_min - p.win_min)/60)|round(1) }}h over</b>{% endif %}
+      {% if p.has_overflow %}· <b style="color:var(--warn)">{{ p.overflow|length }} overflowed</b>{% endif %}
+    </span>
+    <span style="float:right">
+      <button class="ab" onclick="toggleEdit(this)">customize ↴</button>
+    </span>
+  </div>
+
+  {% if p.blocks %}
+  <div class="timeline">
+    {% for b in p.blocks %}
+    <div class="tl-block tl-{{ b.kind }}" style="left:{{ b.pct_start }}%;width:{{ b.pct_w }}%"
+         title="{{ b.title }} · {{ b.length }}m{{ ' (' ~ b.chunk ~ ')' if b.chunk }}">
+      <span class="tl-t">{{ b.subject or 'Rest' }}</span>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- PLACED items only — these match the timeline above 1:1. The queued
+       backlog for later lives in the overflow list below. -->
+  <div class="scroller"><table class="grid item-edit" style="margin-top:10px">
+    {% for b in p.day_items if b.start is not none %}
+    {% set si = b.si %}
+    <tr class="ie-row" data-si="{{ si }}">
+      <td class="mono" style="width:30px">{{ si }}</td>
+      <td class="mono" style="width:90px" title="start – end">
+        {{ "%02d:%02d"|format((base_min + b.start)//60, (base_min + b.start)%60) }}–{{ "%02d:%02d"|format((base_min + b.block_end)//60, (base_min + b.block_end)%60) }}
+      </td>
+      <td>
+        {% if b.kind == 'test' %}<span class="pill warn">solving</span>
+        {% else %}<span class="pill {{ 'ok' if b.kind=='video' else 'warn' }}">{{ b.subject }} {{ '-s' if b.kind=='video' else 'solving' }}</span>{% endif %}
+      </td>
+      <td><span dir="rtl">{{ b.title }}</span>
+        {% if b.vlabel %}<span class="hint vlabel">{{ b.vlabel }}</span>{% endif %}
+        {% if b.parts %}
+          <span class="hint">({% for pt in b.parts %}{{ pt.chunk }} · {{ pt.length }}m{{ ' + ' if not loop.last }}{% endfor %})</span>
+        {% endif %}
+        {% if b.resume_from %}<span class="pill warn" title="Already watched in an earlier plan — start the video at this point">start at {{ b.resume_from }}m</span>{% endif %}</td>
+      <td class="mono" style="width:60px">
+        {% if b.kind == 'video' and b.test_min %}
+          <input class="ie-min" value="{{ b.test_min }}" style="width:44px"
+                 onchange="setTest({{ p.day }},{{ si }},this.value)">m
+        {% else %}{{ b.minutes }}m{% endif %}
+      </td>
+      <td class="ie-actions" style="display:none;white-space:nowrap">
+        {% if b.kind == 'video' %}
+        <button class="ab" title="{{ 'remove' if b.test_min else 'add' }} solving-tests after this"
+          hx-post="/api/plan/edit"
+          hx-vals='{"day_index":"{{ p.day }}","action":"set_test","index":"{{ si }}","minutes":"{{ '0' if b.test_min else '75' }}"}'
+          hx-target="#plan-out">{{ '✕test' if b.test_min else '＋test' }}</button>
+        {% endif %}
+        <button class="ab" title="remove this block"
+          hx-post="/api/plan/edit" hx-vals='{"day_index":"{{ p.day }}","action":"remove","index":"{{ si }}"}'
+          hx-target="#plan-out">✕</button>
+      </td>
+    </tr>
+    {% endfor %}
+  </table></div>
+
+  {% if p.overflow %}
+  <div class="msg warn" style="margin-top:10px">
+    <b>{{ p.overflow|length }} items ({{ (p.overflow_minutes/60)|round(1) }}h)</b>
+    don't fit today and carry over:
+    {% for s, n in p.overflow_by_subject %}<span class="pill" style="margin:0 4px 0 0">{{ s }} ×{{ n }}</span>{% endfor %}
+    <details style="margin-top:6px"><summary style="cursor:pointer;color:var(--muted)">show queued titles</summary>
+      <span dir="rtl">{% for o in p.overflow %}{{ o.title }}{{ ", " if not loop.last }}{% endfor %}</span>
+    </details>
+  </div>
+  {% endif %}
+  {% else %}
+  <p class="hint">Nothing scheduled this day.</p>
+  {% endif %}
+</div>
+{% endfor %}
+
+{% if plans and plans|selectattr('blocks')|list %}
+<p class="hint" style="margin-top:14px">
+  <b>Planned {{ (totals.study_min/60)|round(1) }}h
+  of {{ (totals.win_min/60)|round(1) }}h</b>
+  across {{ totals.windows }} window{{ 's' if totals.windows != 1 }}
+  {% if totals.days > 1 %}({{ totals.days }} days){% endif %}
+  · {{ totals.rest_min }}m rest
+  {% if totals.study_min > totals.win_min %}
+    · <b style="color:var(--warn)">+{{ ((totals.study_min - totals.win_min)/60)|round(1) }}h over</b>{% endif %}
+</p>
+<form hx-post="/api/plan/confirm" hx-target="#plan-out" style="margin-top:14px">
+  <div class="row">
+    <button class="btn" type="submit"><span class="btn-label">Confirm plan</span></button>
+    <span class="hint">Saves locally. Pushing to Google Calendar is a separate step.</span>
+  </div>
+</form>
+{% endif %}
+
+
+<script>
+function setTest(dayIndex, si, minutes) {
+  fetch('/api/plan/edit', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+    body: `day_index=${dayIndex}&action=set_test&index=${si}&minutes=${minutes}`
+  }).then(r => r.text()).then(h => {
+    document.getElementById('plan-out').innerHTML = h;
+  });
+}
+function toggleEdit(btn){
+  const blk = btn.closest('.day-block');
+  const open = blk.classList.toggle('editing');
+  btn.textContent = open ? 'done ✓' : 'customize ↴';
+  // remember which days are open across re-renders
+  if (window._editDays === undefined) window._editDays = new Set();
+  open ? window._editDays.add(+blk.dataset.day) : window._editDays.delete(+blk.dataset.day);
+}
+// re-open any days left in edit mode after an htmx swap re-renders the list
+(function(){
+  if (!window._editDays || !window._editDays.size) return;
+  document.querySelectorAll('.day-block').forEach(blk => {
+    if (window._editDays.has(+blk.dataset.day)) {
+      blk.classList.add('editing');
+      const btn = blk.querySelector('.day-h .ab');
+      if (btn) btn.textContent = 'done ✓';
+    }
+  });
+})();
+</script>

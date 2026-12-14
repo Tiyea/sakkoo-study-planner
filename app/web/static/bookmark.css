@@ -1,0 +1,14 @@
+/* Playback controls live inside an accepted assignment, not a proposal. */
+.bookmark {margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: var(--panel2); color: var(--pine); font-size: 13px}
+.bookmark-head, .bookmark-head strong {display: flex; align-items: center; flex-wrap: wrap; gap: 5px}
+.bookmark-head {justify-content: space-between}
+.bookmark-head strong {color: var(--accent)}
+.bookmark .icon {width: 16px; height: 16px}
+.bookmark .meter {margin: 8px 0}
+.bookmark .row {align-items: end; gap: 7px 10px; margin-top: 9px}
+.bookmark .grow {flex-basis: 110px}
+.bookmark input[name="position"] {margin-top: 3px; font-family: var(--figures)}
+.bookmark .estimate {width: 100%; line-height: 1.4}
+.bookmark .estimate.invalid {color: var(--err)}
+.bookmark output:not(:empty) {display: block; margin: 8px 0 0; padding: 5px 0 0; border-top: 1px solid var(--line); color: var(--accent)}
+.bookmark-refresh {border: none; background: transparent; padding: 2px; font: inherit; color: inherit; text-decoration: underline; cursor: pointer}

@@ -1,0 +1,52 @@
+<div id="sync-box">
+  <p class="hint" style="margin-top:12px">Sync scope:
+    {% if res.course_ids %}selected course{% if res.course_ids|length > 1 %}s{% endif %}
+      {{ res.course_ids|join(', ') }} only. Other courses were not refreshed.
+    {% else %}full library.{% endif %}</p>
+  {% if res.session_expired %}
+    <div class="msg error">Sakkoo session expired. Paste a fresh cookie in
+      <a href="/setup">Setup</a>, then sync again — completed courses stay saved.</div>
+  {% elif res.error %}
+    <div class="msg error">Sync failed — {{ res.error }} Retry the sync; if it keeps failing,
+      check Diagnostics. The library is not confirmed up to date.</div>
+  {% elif res.failed_courses %}
+    <div class="msg error">{% if res.failed_courses|length < res.courses|length %}Sync partially completed{% else %}Sync failed{% endif %}
+      — {{ res.failed_courses|length }} course(s) failed. Review the errors below, then retry.
+      The requested scope is not confirmed up to date.</div>
+  {% elif res.successful %}
+    {% if res.new_total == 0 %}
+      <div class="msg ok">Sync finished — {% if res.course_ids %}selected course{% if res.course_ids|length > 1 %}s{% endif %}{% else %}library{% endif %}
+        up to date, nothing new.</div>
+    {% else %}
+      <div class="msg ok">Sync finished — <b>{{ res.new_total }}</b> new videos added
+        {% if res.course_ids %}to the selected course{% if res.course_ids|length > 1 %}s{% endif %}{% else %}to the library{% endif %}.</div>
+    {% endif %}
+  {% else %}
+    <div class="msg error">Sync failed — no courses were synced. Retry, or check your
+      Sakkoo access in <a href="/setup">Setup</a>. The library was not refreshed.</div>
+  {% endif %}
+
+  {% if res.courses %}
+  <table class="grid" style="margin-top:12px">
+    <thead><tr><th>Course</th><th>Videos</th><th>New</th><th>Minutes</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for c in res.courses %}
+      <tr>
+        <td><span dir="rtl">{{ c.title }}</span></td>
+        <td class="mono">{{ c.videos_found }}</td>
+        <td class="mono">{{ c.new_videos }}</td>
+        <td class="mono">{{ c.sidebar_minutes }}{% if c.sidebar_minutes != c.listed_minutes and c.listed_minutes %}
+             <span class="hint">/ {{ c.listed_minutes }}</span>{% endif %}</td>
+        <td>{% if c.error %}<span class="pill err">failed</span>
+              <div class="hint">{{ c.error }}</div>
+            {% elif c.missing_minutes %}<span class="pill warn">{{ c.missing_minutes }} no-min</span>
+            {% else %}<span class="pill ok">ok</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  <p class="hint" style="margin-top:10px">Saved library: {{ stats.videos }} videos ·
+    {{ (stats.minutes/60)|round(1) }} h across {{ stats.courses }} courses.
+    <a href="/library">Refresh the table ↻</a></p>
+</div>

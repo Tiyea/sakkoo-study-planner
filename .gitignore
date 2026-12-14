@@ -1,0 +1,45 @@
+# Local state, credentials and private inputs
+/data/
+/logs/
+/secrets/
+/samples/
+/saved_pages/
+/reference/
+/probe_out/
+.env*
+*.secret
+*.pem
+*.key
+client_secret*.json
+token.json
+cookie.txt
+sakkoo_cookie.txt
+cookies.txt
+cookies.json
+*.cookie
+*.pdf
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.saved.html
+
+# Python and tooling
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Editors and OS
+*.swp
+.DS_Store
+.idea/
+.vscode/

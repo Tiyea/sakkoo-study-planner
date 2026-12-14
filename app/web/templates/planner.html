@@ -1,0 +1,302 @@
+{% extends "base.html" %}
+{% from "folio.html" import icon, heading, meter %}
+{% set active = 'planner' %}
+{% block title %}Planner · Sakkoo Study Planner{% endblock %}
+{% block content %}
+{{ heading('Custom planner', 'Plan a day, a date range or a full week around your own priorities.', 'Study · Planner') }}
+
+<div class="row card note"><p>Blocks over 90 minutes split into chunks, with a 15-minute rest after each block. Overflow carries over.</p><a class="shortcut" href="/planner">PDF planner {{ icon('arrow') }}</a></div>
+{% if not weeks %}
+<section class="card empty">
+  <h2>No week imported</h2>
+  <p class="desc">Import the weekly PDF first, then come back here.</p>
+  <a class="btn" href="/import">Go to Week import</a>
+</section>
+{% else %}
+<section class="card">
+  <form hx-post="/api/custom-plan" hx-target="#plan-out" hx-indicator="#plan-ind" id="plan-form">
+    <h2>Study time</h2>
+    <input type="hidden" name="plan_week" value="">
+    <input type="hidden" name="day_from" value="">
+    <input type="hidden" name="day_to" value="">
+    <div class="row custom-times">
+      <div>
+        <label class="hint">Week</label>
+        <select name="week_id" aria-label="Week" style="width:auto">
+          {% for w in weeks %}<option value="{{ w.id }}">{{ w.label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="hint">Windows <button type="button" class="ab" onclick="addWin()">+ add</button></label>
+        <div id="win-rows">
+          <div class="win-row row" style="margin-bottom:4px">
+            <input type="text" class="ws" aria-label="Window start" value="13:00" style="width:66px">–
+            <input type="text" class="we" aria-label="Window end" value="18:45" style="width:66px">
+          </div>
+        </div>
+        <input type="hidden" name="windows" id="windows-field">
+        <input type="hidden" name="window_start" id="ws-hidden" value="13:00">
+        <input type="hidden" name="window_end" id="we-hidden" value="18:45">
+      </div>
+
+      <div>
+        <label class="hint">Single day</label>
+        <select name="day" aria-label="Single day" id="sel-day" style="width:auto">
+          {% for d in range(7) %}<option value="{{ d }}">{{ day_names[d] }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="hint" style="align-self:end">or</div>
+      <div>
+        <label class="hint">Range from</label>
+        <select id="sel-from" aria-label="From" style="width:auto">
+          {% for d in range(7) %}<option value="{{ d }}">{{ day_names[d] }}</option>{% endfor %}
+        </select>
+        </div>
+      <div><label class="hint">Through</label>
+        <select id="sel-to" aria-label="To" style="width:auto">
+          {% for d in range(7) %}<option value="{{ d }}" {{ 'selected' if d==6 }}>{{ day_names[d] }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <h2>Subjects &amp; practice</h2>
+    <input type="hidden" name="priority_sections" id="pri-field">
+    <input type="hidden" name="manual_videos" id="manual-field">
+    <input type="hidden" name="solving" id="solving-field">
+    <input type="hidden" name="custom_practice" id="custom-field">
+    <input type="hidden" name="subjects" id="subjects-field">
+    <input type="hidden" name="inserts" id="inserts-field">
+
+    <div class="row" style="margin-bottom:8px">
+      <div>
+        <label class="hint">Subjects today</label>
+        <div id="subj-strip" class="row" style="gap:6px;flex-wrap:wrap"></div>
+      </div>
+    </div>
+
+    <div class="row" style="margin-bottom:8px;gap:14px;align-items:end">
+      <div class="grow">
+        <label class="hint">Add videos to this plan (search title)</label>
+        <input type="text" id="man-q" aria-label="Video title" placeholder="search Persian title…"
+               hx-get="/api/videos/search" hx-trigger="keyup delay:350ms"
+               hx-target="#man-results" hx-include="[id='man-q']">
+      </div>
+      <div>
+        <label class="hint"><input type="checkbox" id="solving-on"> solving tests after each video</label>
+        <input type="text" id="solving-min" aria-label="Solving minutes" value="60" style="width:54px"> <span class="hint">min</span>
+      </div>
+      <div>
+        <label class="hint">catch-up cap per video <span class="hint">(0 = all)</span></label>
+        <input type="text" id="catchup-cap" aria-label="Catch-up cap" value="{{ catchup_cap }}" style="width:54px"
+               hx-post="/api/settings/catchup-cap" hx-trigger="change">
+      </div>
+    </div>
+    <div id="man-results"></div>
+    <div id="man-chips" style="margin:4px 0 8px"></div>
+
+    <div class="row" style="margin-bottom:8px;gap:8px;align-items:end">
+      <div>
+        <label class="hint">＋ solving test block (subject · minutes)</label>
+        <input type="text" id="cust-subj" aria-label="Practice subject" placeholder="Chemistry" style="width:110px">
+        <input type="text" id="cust-min" aria-label="Practice minutes" value="60" style="width:54px">
+        <button type="button" class="btn secondary" onclick="custAdd()">add block</button>
+      </div>
+      <div id="cust-chips"></div>
+    </div>
+
+    <div class="row">
+      <button class="btn" type="submit" onclick="planSingle()"><span class="btn-label">Plan this day</span></button>
+      <button class="btn secondary" type="submit" onclick="planRange()"><span class="btn-label">Plan range</span></button>
+      <button class="btn secondary" type="submit" onclick="planWeek()"><span class="btn-label">Plan whole week</span></button>
+      <span id="plan-ind" class="spinner" style="display:none"></span>
+    </div>
+  </form>
+  <div id="plan-out" style="margin-top:16px"></div>
+</section>
+
+<section class="card">
+  <h2>Priority topics</h2>
+  <p class="desc">These play <b>first</b> in every plan (before the day's
+    scheduled items and before catch-up). Set a default list, then override it
+    on a single plan below.</p>
+  <div id="pri-courses" class="row" style="flex-wrap:wrap;gap:8px;margin-bottom:10px"></div>
+  <div class="row">
+    <select id="pri-course" aria-label="Priority course" class="st-sel" style="width:auto"></select>
+    <select id="pri-section" aria-label="Priority section" class="st-sel" style="width:auto"></select>
+    <button type="button" class="btn secondary" onclick="priAdd()">add to list</button>
+    <button type="button" class="btn secondary" onclick="priSave()">save as default</button>
+  </div>
+  <div id="pri-list" style="margin-top:8px"></div>
+</section>
+<script>
+const form = document.getElementById('plan-form');
+let priSections = {{ priorities|tojson }};   // [{id,label}]
+let allSections = {};                         // course_id -> [{id,title}]
+
+async function priInit() {
+  try {
+    const rc = await fetch('/api/sections-list');
+    allSections = await rc.json();
+  } catch (e) {
+    document.getElementById('pri-list').innerHTML =
+      '<span class="hint">couldn\'t load courses — refresh</span>';
+    return;
+  }
+  const sel = document.getElementById('pri-course');
+  sel.innerHTML = '<option value="">course…</option>' +
+    Object.keys(allSections).map(id => `<option value="${id}">${allSections[id].name}</option>`).join('');
+  sel.onchange = () => {
+    const s = document.getElementById('pri-section');
+    s.innerHTML = '<option value="">section…</option>' +
+      allSections[sel.value].secs.map(x => `<option value="${x.id}">${x.title}</option>`).join('');
+  };
+  priRender();
+}
+function priRender() {
+  const el = document.getElementById('pri-list');
+  el.innerHTML = priSections.map((s, i) =>
+    `<span class="pill ok" style="margin:2px 4px 0 0">${s.label}
+      <a href="#" onclick="priSections.splice(${i},1);priRender();return false" style="color:var(--muted)">×</a>
+    </span>`).join('') || '<span class="hint">none — picks play first every plan</span>';
+  document.getElementById('pri-field').value = priSections.map(s => s.id).join(',');
+}
+function priAdd() {
+  const c = document.getElementById('pri-course'), s = document.getElementById('pri-section');
+  if (!s.value) return;
+  const sec = allSections[c.value].secs.find(x => x.id == s.value);
+  if (!priSections.find(x => x.id == s.value)) {
+    priSections.push({id: +s.value, label: `${allSections[c.value].name}: ${sec.title}`});
+    priRender();
+  }
+}
+async function priSave() {
+  await fetch('/api/priority/set', {method:'POST',
+    headers:{'Content-Type':'application/x-www-form-urlencoded'},
+    body:'ids='+priSections.map(s=>s.id).join(',')});
+}
+function ready(fn) {
+  if (document.readyState !== 'loading') fn();
+  else document.addEventListener('DOMContentLoaded', fn);
+}
+ready(priInit);
+
+// ---------- manual video picks ------------------------------------------
+let manualPicks = [];  // [{id,title}]
+function manualToggle(cb, title) {
+  const id = +cb.value;
+  if (cb.checked) { if (!manualPicks.find(x=>x.id===id)) manualPicks.push({id,title}); }
+  else manualPicks = manualPicks.filter(x=>x.id!==id);
+  manualRender();
+}
+function manualRender() {
+  document.getElementById('man-chips').innerHTML = manualPicks.map((s,i)=>
+    `<span class="pill ok" style="margin:2px 4px 0 0"><span dir="rtl">${s.title}</span>
+      <a href="#" title="solving tests after this video"
+         onclick="manualPickTest(${i});return false" style="color:${s.t?'var(--warn)':'var(--muted)'}">+t</a>
+      <a href="#" onclick="manualPicks.splice(${i},1);manualRender();return false" style="color:var(--muted)">×</a></span>`
+  ).join('') || '<span class="hint">none picked</span>';
+  document.getElementById('manual-field').value =
+    manualPicks.map(s => s.id + (s.t ? '+t' : '')).join(',');
+}
+function manualPickTest(i){ manualPicks[i].t = !manualPicks[i].t; manualRender(); }
+
+// ---------- custom solving-test blocks -----------------------------------
+let custBlocks = [];  // [{subj,min}]
+function custAdd() {
+  const s = document.getElementById('cust-subj').value.trim();
+  const m = document.getElementById('cust-min').value.trim() || '60';
+  if (!s) return;
+  custBlocks.push({subj: s, min: m});
+  document.getElementById('cust-subj').value = '';
+  custRender();
+}
+function custRender() {
+  document.getElementById('cust-chips').innerHTML = custBlocks.map((b,i)=>
+    `<span class="pill warn" style="margin:2px 4px 0 0">${b.subj} · ${b.min}m
+      <a href="#" onclick="custBlocks.splice(${i},1);custRender();return false" style="color:var(--muted)">×</a></span>`
+  ).join('');
+  document.getElementById('custom-field').value =
+    custBlocks.map(b => b.subj + ':' + b.min).join(',');
+}
+// run init immediately if the DOM is already parsed (bottom-of-page script),
+// else on DOMContentLoaded — htmx/inline scripts can arrive after it fires.
+function ready(fn) {
+  if (document.readyState !== 'loading') fn();
+  else document.addEventListener('DOMContentLoaded', fn);
+}
+ready(custRender);
+ready(manualRender);
+
+function collectWindows() {
+  const rows = document.querySelectorAll('#win-rows .win-row');
+  const wins = [];
+  rows.forEach(r => {
+    const s = r.querySelector('.ws').value.trim();
+    const e = r.querySelector('.we').value.trim();
+    if (s && e) wins.push(s + '-' + e);
+  });
+  return wins.join(',');
+}
+function addWin() {
+  const row = document.createElement('div');
+  row.className = 'win-row row';
+  row.style.marginBottom = '4px';
+  row.innerHTML = '<input type="text" class="ws" aria-label="Window start" value="22:00" style="width:66px">' +
+    '–<input type="text" class="we" aria-label="Window end" value="24:00" style="width:66px">' +
+    '<button type="button" class="ab" onclick="this.closest(\'.win-row\').remove()">×</button>';
+  document.getElementById('win-rows').appendChild(row);
+}
+function applySolving() {
+  document.getElementById('solving-field').value =
+    document.getElementById('solving-on').checked
+      ? document.getElementById('solving-min').value : '';
+}
+// ---------- subject filter ----------------------------------------------
+let subjChecked = new Set();
+async function loadSubjects() {
+  const wid = form.querySelector('[name=week_id]').value;
+  if (!wid) return;
+  const r = await fetch('/api/week-subjects/' + wid);
+  const names = await r.json();
+  document.getElementById('subj-strip').innerHTML =
+    '<span class="hint" style="align-self:center">all on by default —</span>' +
+    names.map(n => `<label class="ab" style="cursor:pointer">
+      <input type="checkbox" class="subjc" value="${n}" checked
+        onchange="subjToggle(this)"> ${n}</label>`).join('');
+  subjChecked = new Set(names);
+  subjApply();
+}
+function subjToggle(cb) {
+  cb.checked ? subjChecked.add(cb.value) : subjChecked.delete(cb.value);
+  subjApply();
+}
+function subjApply() {
+  // empty string = all subjects; a list = only those
+  document.getElementById('subjects-field').value =
+    (subjChecked.size && subjChecked.size === [...document.querySelectorAll('.subjc')].length)
+      ? '' : [...subjChecked].join(',');
+}
+ready(loadSubjects);
+form.querySelector('[name=week_id]').addEventListener('change', loadSubjects);
+function planSingle() {
+  form.plan_week.value = ''; form.day_from.value = ''; form.day_to.value = '';
+  document.getElementById('windows-field').value = collectWindows();
+  applySolving();
+}
+function planRange() {
+  form.plan_week.value = '';
+  form.day_from.value = document.getElementById('sel-from').value;
+  form.day_to.value = document.getElementById('sel-to').value;
+  document.getElementById('windows-field').value = collectWindows();
+  applySolving();
+}
+function planWeek() {
+  form.plan_week.value = '1';
+  form.day_from.value = ''; form.day_to.value = '';
+  document.getElementById('windows-field').value = collectWindows();
+  applySolving();
+}
+form.addEventListener('submit', () => { document.getElementById('windows-field').value = collectWindows(); applySolving(); });
+</script>
+{% endif %}
+{% endblock %}

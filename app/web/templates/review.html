@@ -1,0 +1,120 @@
+<section class="review-sheet" style="margin-top:16px"
+  hx-on::before-swap="if(event.detail.xhr.status === 410){event.detail.shouldSwap=true; event.detail.isError=false;}">
+  <h2>Review — {{ wp.j_start }} to {{ wp.j_end }}</h2>
+  <p class="desc">{{ wp.total_rows }} row{{ 's' if wp.total_rows != 1 }} read. Confirm below to save this week.
+     <span class="pill err">unresolved</span> rows need a manual pick —
+     <b>fix</b> points them at videos, <b>practice</b> makes a 'solving tests'
+     block, <b>watched</b> stages already-done until you confirm, <b>ignore</b> drops the row.</p>
+
+  {% for di, cells in days.items() %}
+  <div class="day-block">
+    <div class="day-h">{{ ['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنج‌شنبه','جمعه'][di] }}</div>
+    <div class="scroller"><table class="grid review-grid">
+      {% for c in cells %}
+      <tr class="rw-{{ c.r.kind }}" id="rw-{{ c.rid }}">
+        <td class="mono" style="width:34px">پ{{ c.task.part }}</td>
+        <td style="width:90px">{{ c.r.subject or c.task.subject }}</td>
+        <td><span dir="rtl" class="hint">{{ c.task.topic or c.task.raw }}</span></td>
+        <td class="cell-state" id="st-{{ c.rid }}">
+          {% if c.r.kind == 'video' %}
+            <span class="pill ok">video</span>
+            {% for v in c.r.videos %}
+              <div class="rv"><span class="pnum">#{{ v.position }}</span>
+                <span dir="rtl">{{ v.title }}</span>
+                <span class="hint">({{ v.minutes }}m)</span></div>
+            {% endfor %}
+            {% if c.r.reason %}<div class="hint">{{ c.r.reason }}</div>{% endif %}
+          {% elif c.r.kind == 'practice' %}
+            <span class="pill warn">practice</span> solving tests
+            {% if c.task.slot_minutes %}<span class="hint">({{ c.task.slot_minutes }}m)</span>{% endif %}
+          {% elif c.r.kind in ('review','makeup') %}
+            <span class="pill">{{ c.r.kind }}</span> {% if c.task.slot_minutes %}{{ c.task.slot_minutes }}m{% endif %}
+          {% elif c.r.kind == 'skip' %}
+            <span class="pill">skip</span> <span dir="rtl" class="hint">{{ c.r.reason }}</span>
+          {% else %}
+            <span class="pill err">unresolved</span>
+            <span class="hint">{{ c.r.reason }}</span>
+            {% if c.hint %}
+            <div class="section-hint">
+              <small>Manual pick · week of {{ c.hint.week }}</small>
+              <strong><bdi>{{ c.hint.course }}</bdi> · <bdi>{{ c.hint.section }}</bdi></strong>
+              <button type="button" class="ab" aria-controls="pickrow-{{ c.rid }}"
+                hx-get="/api/review/pick/{{ c.rid }}?previous={{ c.hint.section_id }}"
+                hx-target="#pick-{{ c.rid }}" hx-disabled-elt="this"
+                onclick="document.getElementById('pickrow-{{ c.rid }}').style.display='table-row'">
+                Review parts
+              </button>
+              <small>Choose parts afresh</small>
+            </div>
+            {% endif %}
+          {% endif %}
+        </td>
+        <td class="cell-actions">
+          <button class="ab" title="fix — re-pick videos"
+            hx-get="/api/review/pick/{{ c.rid }}" hx-target="#pick-{{ c.rid }}"
+            onclick="togglePick('{{ c.rid }}')">fix</button>
+          <button class="ab" title="make it a practice block"
+            hx-post="/api/review/{{ c.rid }}/practice" hx-target="#st-{{ c.rid }}">practice</button>
+          <button class="ab" title="mark already watched"
+            hx-post="/api/review/{{ c.rid }}/watched" hx-target="#st-{{ c.rid }}">watched</button>
+          <button class="ab" title="ignore this row"
+            hx-post="/api/review/{{ c.rid }}/ignore" hx-target="#st-{{ c.rid }}">ignore</button>
+        </td>
+        <td class="mono" style="width:70px">
+          {{ c.task.start or '' }}{% if c.task.end %}–{{ c.task.end }}{% endif %}
+        </td>
+      </tr>
+      <tr class="pick-row" id="pickrow-{{ c.rid }}" style="display:none">
+        <td colspan="6"><div id="pick-{{ c.rid }}"></div></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="hint" style="text-align:center">nothing scheduled</td></tr>
+      {% endfor %}
+    </table></div>
+  </div>
+  {% endfor %}
+
+  <form hx-post="/api/import/confirm" hx-target="#review" style="margin-top:16px">
+    <input type="hidden" name="draft" value="{{ draft }}">
+    <div class="row">
+      <button class="btn" type="submit"><span class="btn-label">Confirm &amp; save week</span></button>
+      <button type="button" class="btn secondary" hx-post="/api/import/cancel"
+        hx-include="closest form" hx-target="#review">Cancel</button>
+    </div>
+  </form>
+</section>
+
+<style>
+.review-sheet .section-hint{margin-top:8px;padding:8px 11px;background:var(--mint);border-radius:8px;color:var(--pine)}
+.review-sheet .section-hint strong{display:block;overflow-wrap:anywhere;margin:2px 0 6px;font-size:14px}
+.review-sheet .section-hint button{margin-right:5px;color:var(--accent)}
+</style>
+<script>
+function togglePick(rid){
+  const row = document.getElementById('pickrow-'+rid);
+  row.style.display = row.style.display==='none' ? 'table-row' : 'none';
+}
+function applyPicks(btn){
+  const box = btn.closest('.pick-vids');
+  const ids = [...box.querySelectorAll('.pvc:checked')].map(c=>c.value);
+  const target = box.id.slice(3);
+  if (!ids.length) {
+    let message = box.querySelector('[role=status]');
+    if (!message) {
+      message = document.createElement('span');
+      message.className = 'hint';
+      message.setAttribute('role', 'status');
+      box.append(message);
+    }
+    message.textContent=' Choose at least one lesson.';
+    return;
+  }
+  fetch(`/api/review/${target}/fix`, {method:'POST',
+    headers:{'Content-Type':'application/x-www-form-urlencoded'},
+    body:'video_ids='+ids.join(',')})
+    .then(async r=>{
+      document.getElementById('st-'+target).innerHTML=await r.text();
+      if (r.ok) document.getElementById('pickrow-'+target).style.display='none';
+    });
+}
+</script>

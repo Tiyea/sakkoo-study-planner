@@ -1,0 +1,6 @@
+<div class="msg ok">Plan confirmed — {{ days|length }} day(s) saved.
+  Push to Google Calendar next.</div>
+<div class="row" style="margin-top:12px">
+  <button class="btn" hx-post="/api/calendar/dryrun" hx-target="#plan-out">
+    <span class="btn-label">Dry-run: preview calendar events</span></button>
+</div>

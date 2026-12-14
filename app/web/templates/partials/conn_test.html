@@ -1,0 +1,11 @@
+<div class="msg {{ 'ok' if res.ok else 'error' }}">{{ res.summary() }}
+  {% if res.used_proxy %}(via proxy){% endif %}</div>
+<div class="steps">
+  {% for s in res.steps %}
+  <div class="step">
+    <span class="dot {{ 'ok' if s.ok else 'err' }}"></span>
+    <span>{{ s.name }} <span class="mono" style="color:var(--muted)">{{ s.host }}</span></span>
+    <span class="detail">{{ s.detail }} · {{ s.ms }} ms</span>
+  </div>
+  {% endfor %}
+</div>

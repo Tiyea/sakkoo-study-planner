@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · Sakkoo Study Planner{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>{{ title }}</h2>
+  <p class="desc">{{ message }}</p>
+  {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
+  <p style="margin-top:16px"><a href="/setup">← Back to setup</a></p>
+</div>
+{% endblock %}

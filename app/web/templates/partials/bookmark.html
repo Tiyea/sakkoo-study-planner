@@ -1,0 +1,24 @@
+{% from "folio.html" import icon, meter %}
+<div class="bookmark" id="bookmark-{{ mark.day }}-{{ mark.video }}" data-speed="{{ mark.speed }}" data-end="{{ mark.duration * 60 }}">
+  <div class="bookmark-head">
+    <strong>{{ icon('tick' if not mark.watch else 'play') }}{{ 'Resume' if mark.seconds and mark.watch else 'Playback' if mark.watch else 'Watched' }}</strong>
+    <span class="mono">{{ mark.cursor }} / {{ mark.duration }}:00</span>
+  </div>
+  {{ meter(mark.seconds, mark.duration * 60) }}
+  {% if mark.watch %}
+  <div><b>{{ mark.watch }} min</b> left at {{ mark.speed }}×{% if mark.padding %} · {{ mark.padding }} min extra{% endif %}</div>
+  <input type="hidden" name="observed" form="complete-{{ mark.day }}" class="bookmark-observed" value="{{ mark.video }}:{{ mark.seconds }}">
+  <form hx-post="/api/pdf-plan/{{ mark.day }}/position" hx-target="next output" hx-disabled-elt="find button" class="row">
+    <input type="hidden" name="video_id" value="{{ mark.video }}">
+    <input type="hidden" name="expected" value="{{ mark.seconds }}">
+    <label class="grow">Player time
+      <input type="text" name="position" placeholder="M:SS" autocomplete="off" dir="ltr" maxlength="24" required
+             aria-describedby="estimate-{{ mark.day }}-{{ mark.video }}">
+    </label>
+    <button class="btn" type="submit">Save position</button>
+    <small aria-live="polite" class="estimate" id="estimate-{{ mark.day }}-{{ mark.video }}">Minutes or M:SS from the video, not time spent studying.</small>
+  </form>
+  {% endif %}
+  <output aria-live="polite">{% if just_saved %}Saved · {{ mark.cursor }}. {{ 'Lesson complete.' if not mark.watch else 'Your schedule is unchanged.' }}
+    <button type="button" class="bookmark-refresh">Reload plan</button>{% endif %}</output>
+</div>

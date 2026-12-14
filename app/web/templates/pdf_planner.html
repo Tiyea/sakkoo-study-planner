@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% from "folio.html" import heading, icon, meter %}
+{% set active = 'planner' %}
+{% block title %}Planner · Sakkoo Study Planner{% endblock %}
+{% block content %}
+{{ heading('Weekly planner', 'Set your hours, preview the schedule and track your progress.', 'Study · Planner') }}
+
+{% if not weeks %}
+<section class="card empty">
+  {{ icon('planner') }}
+  <h2>Import a counselor week</h2>
+  <p class="desc">Bring in a weekly PDF to plan your first day.</p>
+  <a class="btn" href="/import">{{ icon('import') }}Open week import</a>
+</section>
+{% else %}
+<section class="plan-bar card">
+  <div class="rail-head">
+    <form method="get" action="/planner" class="row">
+      <label class="inline-field">{{ icon('file') }}Imported PDF week
+        <select name="week_id">
+          {% for w in weeks %}<option value="{{ w.id }}" {% if week_id==w.id %}selected{% endif %}>{{ w.label }} · import #{{ w.id }}</option>{% endfor %}
+        </select>
+      </label>
+      <button class="btn secondary">Open week</button>
+    </form>
+    <a class="shortcut" href="/planner/catch-up">{{ icon('behind') }}Backlog &amp; catch-up</a>
+    <a class="shortcut" href="/planner/custom">Open custom planner {{ icon('arrow') }}</a>
+  </div>
+  {% if days %}
+  <nav aria-label="Accepted plans by day" class="week-strip">
+    {% for day in day_names %}
+      {% set item = days|selectattr('index','equalto',loop.index0)|first %}
+      {% if item is defined %}
+      <a href="#accepted-{{ item.index }}" data-date="{{ item.date }}">
+        <span class="weekday">{{ day[:3] }}<span class="today-tag"></span></span>
+        <b>{{ item.jalali[-5:] }}</b>
+        <span class="slot-stat">{{ item.complete }}/{{ item.tasks|length }} <span>fulfilled</span></span>
+        {{ meter(item.complete, item.tasks|length) }}
+      </a>
+      {% else %}
+      <span class="unplanned"><span class="weekday">{{ day[:3] }}</span><b>—</b><span class="slot-stat">No plan</span></span>
+      {% endif %}
+    {% endfor %}
+  </nav>
+  {% endif %}
+  <form hx-post="/api/plan" hx-target="#pdf-preview" class="schedule-form">
+    <input type="hidden" name="week_id" value="{{ week_id }}">
+    <div class="row timing">
+      <label class="window">Study windows<input name="windows" value="13:00-18:45" required aria-describedby="window-help"></label>
+      <label>Day to preview<select name="day">{% for name in day_names %}<option value="{{ loop.index0 }}">{{ name }}</option>{% endfor %}</select></label>
+      <div class="row">
+        <button class="btn" name="scope" value="day">Preview day</button>
+        <button class="btn secondary" name="scope" value="week">Preview week</button>
+      </div>
+    </div>
+    <p class="hint" id="window-help">Only these windows count as study time. Separate 24-hour ranges with a comma. Calendar sync is manual.</p>
+    <details class="range">
+      <summary>Day range</summary>
+      <div class="row timing">{% for field in ['day_from','day_to'] %}
+        <label>{{ 'From' if loop.first else 'Through' }}<select name="{{ field }}">{% for name in day_names %}<option value="{{ loop.index0 }}" {% if field=='day_to' and loop.last %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+      {% endfor %}<button class="btn secondary" name="scope" value="range">Preview range</button></div>
+    </details>
+  </form>
+  <details class="settings">
+    <summary>Practice settings</summary>
+    {% for p in policies %}<form class="pdf-controls" hx-post="/api/pdf-plan/practice" hx-target="next output">
+      <input type="hidden" name="subject" value="{{ p.subject }}">
+      <label><bdi>{{ p.subject }}</bdi> practice minutes<input type="number" name="minutes" min="1" max="1440" value="{{ p.minutes }}" required></label>
+      <label><input type="checkbox" name="override" value="true" {% if p.override %}checked{% endif %}>Override explicit PDF duration</label>
+      <button class="btn secondary">Save setting</button>
+    </form><output aria-live="polite"></output>{% endfor %}
+  </details>
+  {% if overdue %}
+  <details class="delayed">
+    <summary>{{ icon('behind') }}Overdue requirements ({{ overdue|length }}) · includes unsaved PDF rows</summary>
+    <ul class="due-list">{% for t in overdue %}
+      <li><time>{{ t.due }}</time><strong><bdi>{{ t.subject }}</bdi></strong><span>{{ t.kind }} · <bdi>{{ t.title }}</bdi></span><small>{{ ('Next subject day ' ~ t.next) if t.next else 'No later subject day in this plan' }}</small></li>
+    {% endfor %}</ul>
+  </details>
+  {% endif %}
+</section>
+<div id="pdf-preview" aria-live="polite"></div>
+{% if days %}
+<link rel="stylesheet" href="/static/bookmark.css?v=1">
+<script src="/static/bookmark.js?v=1" defer></script>
+<section class="accepted-list">
+  <h2>Accepted plans</h2>
+  {% include "pdf_days.html" %}
+</section>
+<script>
+// Only a visual highlight in the saved-day strip. Do not change the selected planning day.
+(() => {
+  const format = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Tehran', year:'numeric', month:'2-digit', day:'2-digit'});
+  const badge = document.querySelector('.week-strip a[data-date="' + format.format(new Date()) + '"]');
+  if (badge) {
+    badge.setAttribute('aria-current','date');
+    badge.querySelector('.today-tag').textContent = 'Today';
+  }
+})();
+</script>
+{% endif %}
+{% endif %}
+{% if not weeks %}<a class="shortcut" href="/planner/custom">Open custom planner {{ icon('arrow') }}</a>{% endif %}
+{% endblock %}

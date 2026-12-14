@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% from "folio.html" import icon, heading, meter %}
+{% set active = 'library' %}
+{% block title %}Library · Sakkoo Study Planner{% endblock %}
+{% block content %}
+{{ heading('Video library', 'Mark what you’ve watched, see the queue and check what’s behind.', 'Study · Lessons') }}
+
+<section class="card library-head">
+  <div class="row" style="justify-content:space-between">
+    <div class="row totals">
+      <div class="seen">
+        <div class="stat-n">{{ stats.watched }}<span> / {{ stats.videos }}</span></div>
+        <div class="stat-l">Videos watched</div>
+        {{ meter(stats.watched, stats.videos) }}
+      </div>
+      <div><div class="stat-n">{{ stats.courses }}</div><div class="stat-l">Courses</div></div>
+
+      <div><div class="stat-n">{{ ((stats.minutes / 60) | round(1)) }}h</div><div class="stat-l">Total length</div></div>
+      {% if stats.missing_minutes %}
+      <div><div class="stat-n warn">{{ stats.missing_minutes }}</div><div class="stat-l">Missing durations</div></div>
+      {% endif %}
+    </div>
+    <div class="row sync-box">
+      {% if last_sync %}<span class="hint">last successful sync {{ last_sync }}</span>{% endif %}
+      <button class="btn" id="sync-btn" hx-post="/api/sync" hx-target="#sync-out"
+              hx-swap="innerHTML" hx-indicator="#sync-ind">
+        {{ icon('sync') }}<span class="btn-label">Sync library</span></button>
+      <span id="sync-ind" class="spinner" style="display:none"></span>
+    </div>
+  </div>
+  <p class="hint">Watch marks stay local. Reload this page to refresh totals.</p>
+  <div id="sync-out"></div>
+</section>
+
+{% if stats.videos == 0 %}
+<section class="card empty">
+  <h2>No videos yet</h2>
+  <p class="desc">Run a sync to pull your courses from sakkoo.ir.
+     It makes about 40 polite requests with a 1.5&nbsp;s pause between each —
+     it takes around two minutes.</p>
+</section>
+{% else %}
+<section class="card">
+  <div class="row subnav">
+    <button class="btn secondary lib-tab active" aria-controls="pane-videos" aria-pressed="true" data-tab="videos" onclick="showTab('videos')">{{ icon('library') }}Videos</button>
+    <button class="btn secondary lib-tab" aria-controls="pane-queue" aria-pressed="false" data-tab="queue" onclick="showTab('queue')">{{ icon('queue') }}Queue</button>
+    <button class="btn secondary lib-tab" aria-controls="pane-behind" aria-pressed="false" data-tab="behind" onclick="showTab('behind')">{{ icon('behind') }}Behind</button>
+    <span class="hint" style="margin-left:auto" id="sel-count"></span>
+    <button class="btn secondary" onclick="batchSet('watched')">Mark watched</button>
+    <button class="btn secondary" onclick="batchSet('skipped')">Mark skipped</button>
+  </div>
+
+  <div id="pane-videos">
+    <div class="row filters">
+      <div class="grow search">{{ icon('search') }}<input type="text" dir="auto" aria-label="Search title" id="fq" value="{{ q or '' }}" placeholder="Search title…"
+           oninput="debFilter()"></div>
+      <select id="fcourse" aria-label="Course" style="width:auto" onchange="filterVideos(); updateCourseSync()">
+        <option value="">All courses</option>
+        {% for c in courses %}
+        <option value="{{ c.id }}" {{ 'selected' if course and course|int == c.id }}>
+          {{ c.title }}{% if c.teacher %} — {{ c.teacher }}{% endif %}</option>
+        {% endfor %}
+      </select>
+      <button class="btn secondary" id="sync-course-btn" hx-post="/api/sync" hx-target="#sync-out"
+              hx-swap="innerHTML" hx-indicator="#sync-ind" disabled
+              hx-on::config-request="event.detail.path = '/api/sync?course_id=' + document.getElementById('fcourse').value">
+        <span class="btn-label">Sync selected course</span></button>
+      <select id="fstatus" aria-label="Status" style="width:auto" onchange="filterVideos()">
+        <option value="">Any status</option>
+        {% for s in ('unwatched','watched','skipped') %}
+        <option value="{{ s }}" {{ 'selected' if status == s }}>{{ s }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div id="videos-table-wrap">{% include "partials/videos_table.html" %}</div>
+  </div>
+  <div id="pane-queue" style="display:none"></div>
+  <div id="pane-behind" style="display:none"></div>
+</section>
+<script>
+let selected = new Set();
+let loaded = {queue:false, behind:false};
+
+function updateCourseSync() {
+  const course = document.getElementById('fcourse');
+  const button = document.getElementById('sync-course-btn');
+  button.disabled = !course.value;
+  button.title = course.value ? 'Sync only ' + course.selectedOptions[0].textContent.trim()
+    : 'Select a course to sync it on its own';
+}
+updateCourseSync();
+
+function showTab(name) {
+  document.querySelectorAll('.lib-tab').forEach(b => {
+    b.classList.toggle('active', b.dataset.tab===name);
+    b.setAttribute('aria-pressed', b.dataset.tab===name);
+  });
+  for (const p of ['videos','queue','behind']) {
+    document.getElementById('pane-'+p).style.display = (p===name)?'':'none';
+  }
+  if ((name==='queue'||name==='behind') && !loaded[name]) {
+    loaded[name]=true;
+    fetch('/library/'+name).then(r=>r.text()).then(h=>{
+      document.getElementById('pane-'+name).innerHTML=h;
+    });
+  }
+}
+
+let _t;
+function debFilter(){ clearTimeout(_t); _t=setTimeout(filterVideos,400); }
+function filterVideos() {
+  const p = new URLSearchParams({q:document.getElementById('fq').value,
+    course:document.getElementById('fcourse').value,
+    status:document.getElementById('fstatus').value});
+  fetch('/library/videos?'+p).then(r=>r.text()).then(h=>{
+    document.getElementById('videos-table-wrap').innerHTML=h;
+  });
+}
+
+function toggleSel(cb, vid) {
+  cb.checked ? selected.add(vid) : selected.delete(vid);
+  document.getElementById('sel-count').textContent = selected.size? selected.size+' selected':'';
+}
+function batchSet(status) {
+  if (!selected.size) { alert('Tick rows first (the checkbox column).'); return; }
+  fetch('/api/videos/batch-status', {
+    method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'},
+    body:`ids=${[...selected].join(',')}&status=${status}`,
+  }).then(r=>r.json()).then(j=>{ if(j.ok){selected.clear();filterVideos();
+    document.getElementById('sel-count').textContent='';} else alert(j.error||'failed'); });
+}
+function markUpTo(vid) {
+  fetch(`/api/videos/mark-up-to/${vid}`, {method:'POST',
+    headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'status=watched'})
+    .then(r=>r.json()).then(j=>{ if(j.ok) filterVideos(); });
+}
+</script>
+{% endif %}
+{% endblock %}

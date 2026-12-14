@@ -1,0 +1,10 @@
+<div class="pick-vids" style="max-height:200px">
+  {% for v in rows %}
+  <label class="mpv"><input type="checkbox" class="mpvc" value="{{ v.id }}"
+     onchange="manualToggle(this,'{{ v.title }}')">
+    <span dir="rtl">{{ v.title }}</span>
+    <span class="hint">{{ v.minutes }}m · {{ v.section or v.course }}</span></label>
+  {% else %}
+  <span class="hint">no matches — try a Persian word from the title</span>
+  {% endfor %}
+</div>

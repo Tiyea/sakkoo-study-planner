@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% from "folio.html" import icon, heading, meter %}
+{% set active = 'setup' %}
+{% block title %}Setup · Sakkoo Study Planner{% endblock %}
+{% block content %}
+{{ heading('Setup', 'Manage your study connections and check their status.', 'Workspace · Connections') }}
+
+<div class="workspace">
+<div class="connections">
+<!-- ─────────────────────────── Sakkoo cookie ─────────────────────────── -->
+<section class="card">
+  <h2>1 · Sakkoo session</h2>
+  <p class="hint">Set <code>SAKKOO_PACKAGE_ID</code> before launch to the number in the package page URL on your own account.</p>
+  <p class="desc">Paste your <span class="mono">Cookie</span> header value from sakkoo.ir.
+     How: open sakkoo.ir while logged in → F12 → Network → reload → click the
+     page request → Request Headers → copy the whole <em>Cookie:</em> value.</p>
+
+  <form hx-post="/api/sakkoo/cookie" hx-target="#cookie-msg" hx-swap="innerHTML">
+    <div class="row">
+      <div class="grow"><textarea name="cookie" aria-label="Sakkoo cookie" placeholder="sessionid=…; csrftoken=…" required></textarea></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" type="submit"><span class="btn-label">Save &amp; test</span></button>
+      <button class="btn secondary" type="button"
+              hx-post="/api/sakkoo/test-cookie" hx-target="#cookie-msg">
+        <span class="btn-label">Re-test current cookie</span></button>
+      {% if has_cookie %}<span class="pill ok">cookie saved</span>
+      {% else %}<span class="pill warn">no cookie yet</span>{% endif %}
+    </div>
+  </form>
+  <div id="cookie-msg"></div>
+
+  <div class="hint" style="margin-top:14px">Then verify the site reads your account:</div>
+  <div class="row" style="margin-top:8px">
+    <button class="btn secondary" hx-get="/api/sakkoo/package" hx-target="#package-out"
+            hx-indicator="this"><span class="btn-label">Preview package courses</span></button>
+  </div>
+  <p class="hint" style="margin-top:8px">Preview only — this does not update saved courses or videos.
+    Use <a href="/library">Library → Sync library</a> to update your video library.</p>
+  <div id="package-out" style="margin-top:12px"></div>
+</section>
+
+<!-- ─────────────────────────── Google ─────────────────────────── -->
+<section class="card">
+  <h2>2 · Google Calendar</h2>
+  <p class="desc">Uses your own Google Cloud OAuth client (desktop app). The app creates
+     a dedicated <b>Sakkoo Study</b> calendar and can only touch that one.</p>
+
+  {% if not google.has_client_secret %}
+  <ol class="setup">
+    <li>VPN on. Go to <a href="https://console.cloud.google.com/" target="_blank">console.cloud.google.com</a> → create a project.</li>
+    <li><b>APIs &amp; Services → Library</b> → enable <b>Google Calendar API</b>.</li>
+    <li><b>OAuth consent screen</b> → user type <b>External</b> → fill app name + your email.
+        Set publishing status to <b>In production</b> (avoids weekly re-login).</li>
+    <li><b>Credentials → Create Credentials → OAuth client ID</b> → type <b>Desktop app</b>.</li>
+    <li>Download the JSON and upload it here:</li>
+  </ol>
+  <form hx-post="/api/google/secret" hx-target="#secret-msg" hx-encoding="multipart/form-data">
+    <div class="row" style="margin-top:10px">
+      <div class="grow"><input type="file" name="file" aria-label="Google client JSON" accept=".json" required></div>
+      <button class="btn" type="submit"><span class="btn-label">Upload client_secret.json</span></button>
+    </div>
+  </form>
+  <div id="secret-msg"></div>
+  {% else %}
+    <div class="row">
+      <span class="pill ok">client_secret.json saved</span>
+      {% if google.has_token %}<span class="pill ok">signed in</span>
+      {% else %}<span class="pill warn">not signed in</span>{% endif %}
+      {% if google.calendar_id %}<span class="pill ok">calendar ready</span>{% endif %}
+    </div>
+
+    <div class="hint" style="margin:14px 0 4px">Connection test — press as often as you like,
+      switch VPNs between attempts:</div>
+    <div class="row">
+      <button class="btn secondary" hx-post="/api/google/test" hx-target="#conn-out"
+              hx-indicator="this"><span class="btn-label">Test connection</span></button>
+      <button class="btn" hx-post="/api/google/connect" hx-target="#oauth-out">
+        <span class="btn-label">Connect / sign in</span></button>
+      {% if google.has_token %}
+      <button class="btn secondary" hx-post="/api/google/smoke" hx-target="#smoke-out"
+              hx-indicator="this"><span class="btn-label">Create test event</span></button>
+      {% endif %}
+    </div>
+    <div id="conn-out"></div>
+    <div id="oauth-out" style="margin-top:10px"></div>
+    <div id="smoke-out"></div>
+
+    <div class="hint" style="margin-top:16px">Optional proxy for Google only
+      (Sakkoo always goes direct). Example <span class="mono">http://127.0.0.1:7897</span>:</div>
+    <form hx-post="/api/google/proxy" hx-target="#proxy-msg" class="row" style="margin-top:8px">
+      <div class="grow"><input type="text" name="proxy" aria-label="Google proxy" placeholder="http://127.0.0.1:7897" value="{{ proxy }}"></div>
+      <button class="btn secondary" type="submit"><span class="btn-label">Save proxy</span></button>
+    </form>
+    <div id="proxy-msg"></div>
+  {% endif %}
+</section>
+
+</div>
+<section class="card status-box">
+  <h2>Status</h2>
+  <div class="steps">
+    <div class="step"><span class="dot {{ 'ok' if has_cookie else 'pending' }}"></span>
+      Sakkoo cookie {{ 'saved' if has_cookie else 'not set' }}</div>
+    <div class="step"><span class="dot {{ 'ok' if google.has_client_secret else 'pending' }}"></span>
+      Google client_secret.json {{ 'saved' if google.has_client_secret else 'missing' }}</div>
+    <div class="step"><span class="dot {{ 'ok' if google.has_token else 'pending' }}"></span>
+      Google sign-in {{ 'done' if google.has_token else 'not connected' }}</div>
+    <div class="step"><span class="dot {{ 'ok' if google.calendar_id else 'pending' }}"></span>
+      “Sakkoo Study” calendar {{ 'created' if google.calendar_id else 'not yet' }}</div>
+  </div>
+</section>
+</div>
+{% endblock %}

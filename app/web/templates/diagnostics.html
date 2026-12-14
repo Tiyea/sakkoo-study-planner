@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "folio.html" import icon, heading, meter %}
+{% set active = 'diag' %}
+{% block title %}Diagnostics · Sakkoo Study Planner{% endblock %}
+{% block content %}
+{{ heading('Diagnostics', 'Back up your planner and check recent warnings and errors.', 'Workspace · Data') }}
+
+<section class="card">
+  <h2>Backups &amp; log bundle</h2>
+  <p class="desc">The redacted log strips cookies, tokens, secrets and phone numbers. This does not apply to the database backup.</p>
+  <div class="row">
+    <a class="btn" href="/api/diagnostics/bundle" download>Download redacted log ({{ log_size }})</a>
+    <a class="btn secondary" href="/api/export">Export portable statuses + settings (JSON)</a>
+    <a class="btn secondary" href="/api/export-database" download>Download full database backup (.db)</a>
+  </div>
+  <form hx-post="/api/import-json" hx-encoding="multipart/form-data" hx-target="#diag-msg"
+        class="row" style="margin-top:12px">
+    <div class="grow"><input type="file" name="file" aria-label="Portable statuses and settings JSON" accept=".json" required></div>
+    <button class="btn secondary" type="submit">Import statuses/settings</button>
+  </form>
+  <div id="diag-msg"></div>
+  <p class="hint">Keep the database download private. It contains planner history and practice. JSON is not a complete backup.</p>
+</section>
+
+<section class="card">
+  <h2>Recent warnings &amp; errors</h2>
+  {% if errors %}
+  <pre class="log-view">{% for e in errors %}{{ e }}
+{% endfor %}</pre>
+  {% else %}
+  <p class="hint">Clean — nothing logged.</p>
+  {% endif %}
+</section>
+
+{% endblock %}

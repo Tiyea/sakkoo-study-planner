@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "folio.html" import icon, heading, meter %}
+{% set active = 'calendar' %}
+{% block title %}Calendar · Sakkoo Study Planner{% endblock %}
+{% block content %}
+{{ heading('Calendar', 'Review and send confirmed plans to your Sakkoo Study calendar.', 'Study · Google Calendar') }}
+
+<p class="card note">Google changes require a manual calendar action. Events use <span class="mono">Subject -s</span> with a 0-minute reminder.</p>
+{% if not g.has_token %}
+<section class="card row offline">
+  <div><h2>Not connected</h2>
+  <p class="desc">Connect Google in Setup first.</p></div>
+  <a class="btn" href="/setup">Go to Setup</a>
+</section>
+{% endif %}
+{% if not days %}
+<section class="card empty">
+  <h2>No confirmed plan</h2>
+  <p class="desc">Build and confirm a plan in the Planner, then push it here.</p>
+  <a class="btn" href="/planner">Go to Planner</a>
+</section>
+{% else %}
+<section class="card">
+  <h2>Planned days</h2>
+  <div class="scroller"><table class="grid calendar-grid">
+    <thead><tr><th>Date</th><th>Window</th><th>Blocks</th><th>Study / Rest</th>
+      <th>On calendar</th><th></th></tr></thead>
+    <tbody>
+    {% for d in days %}
+      <tr>
+        <td class="mono">{{ d.plan_date }} {% if d.active==0 %}· archived{% endif %}</td>
+        <td class="mono">{{ d.window_start }}–{{ d.window_end }}</td>
+        <td class="mono">{{ d.blocks }}</td>
+        <td class="mono">{{ (d.study_min/60)|round(1) }}h study · {{ d.rest_min }}m rest</td>
+        <td>{% if d.pushed %}<span class="pill ok">{{ d.pushed }} pushed</span>
+            {% else %}<span class="pill warn">not pushed</span>{% endif %}</td>
+        <td class="row" style="gap:6px">
+          {% if d.active!=0 %}<form hx-post="/api/calendar/dryrun" hx-target="#cal-out" style="display:inline">
+            <input type="hidden" name="plan_day_id" value="{{ d.id }}">
+            <button class="btn secondary" type="submit">Dry-run</button></form>
+          {% endif %}{% if d.week_id %}<a href="/planner?week_id={{ d.week_id }}">View PDF plan</a>{% else %}
+          <form hx-get="/api/plan/{{ d.id }}/done-pane" hx-target="#cal-out" style="display:inline">
+            <button class="btn secondary" type="submit">Mark done</button></form>
+          {% endif %}{% if d.pushed or d.attempts %}
+          <form hx-post="/api/calendar/replan" hx-target="#cal-out" style="display:inline">
+            <input type="hidden" name="plan_day_id" value="{{ d.id }}">
+            <button class="btn secondary" type="submit">Clear Google events</button></form>
+          {% endif %}
+          <form hx-post="/api/calendar/remove" hx-target="#cal-out" style="display:inline"
+                onsubmit="return confirm('Remove this plan day{% if d.pushed %} — this deletes its {{ d.pushed }} tagged event(s) from Google too{% endif %}? This cannot be undone.');">
+            <input type="hidden" name="plan_day_id" value="{{ d.id }}">
+            <button class="btn danger" type="submit">Remove</button></form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div id="cal-out" style="margin-top:14px"></div>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,14 @@
+<div id="sync-box">
+  {% if running %}
+  <div class="row" style="margin-top:12px">
+    <span class="spinner"></span>
+    <span class="hint">Sync in progress… fetching course and video metadata.
+      Requests are paced politely; please wait. Only one sync runs at a time.</span>
+  </div>
+  <span hx-get="/api/sync/status" hx-trigger="every 2s" hx-target="#sync-box"
+        hx-swap="outerHTML" style="display:none"></span>
+  {% else %}
+  <div class="row" style="margin-top:12px"><span class="hint">No sync is running.
+    Choose Sync library or select a course to start.</span></div>
+  {% endif %}
+</div>

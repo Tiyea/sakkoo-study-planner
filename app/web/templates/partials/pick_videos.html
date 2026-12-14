@@ -1,0 +1,14 @@
+<div class="pick-vids" id="pv-{{ rid }}">
+  {% for v in videos %}
+  <label class="pv"><input type="checkbox" value="{{ v.video_id }}" class="pvc">
+    <span class="pnum">#{{ v.position }}</span>
+    <span dir="rtl">{{ v.title }}</span> <span class="hint">{{ v.minutes }}m</span></label>
+  {% endfor %}
+  <button class="btn secondary" onclick="applyPicks(this)">Apply</button>
+</div>
+<style>
+.pick-vids{max-height:180px;overflow:auto;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:6px}
+.pv{display:flex;align-items:center;gap:6px;padding:3px;font-size:13px}
+.pvc{flex:none}
+.pnum{color:var(--accent2);font-family:ui-monospace,monospace;font-size:11.5px;min-width:34px;flex:none;font-weight:600}
+</style>

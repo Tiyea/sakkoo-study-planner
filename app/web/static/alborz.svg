@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 220" fill="none">
+  <defs>
+    <linearGradient id="sky" x2=".12" y2="1">
+      <stop stop-color="#b9dddc"/><stop offset=".54" stop-color="#ffe2b7"/><stop offset="1" stop-color="#ffd59f"/>
+    </linearGradient>
+    <linearGradient id="mist">
+      <stop stop-color="white" stop-opacity="0"/><stop offset=".052" stop-color="white" stop-opacity=".04"/>
+      <stop offset=".27" stop-color="white" stop-opacity=".7"/><stop offset=".47" stop-color="white"/>
+    </linearGradient>
+    <mask id="edge"><path fill="url(#mist)" d="M0 0h760v220H0z"/></mask>
+    <linearGradient id="sun" x2=".2" y2="1">
+      <stop stop-color="#ffac59"/><stop offset="1" stop-color="#fb8954"/>
+    </linearGradient>
+    <linearGradient id="hill" x2=".2" y2="1">
+      <stop stop-color="#1b6267"/><stop offset="1" stop-color="#33897f"/>
+    </linearGradient>
+    <filter id="ink">
+      <feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <path id="pine" d="M0-51-4-36-2-37-7-26-4-27-10-15-6-17-12-5-2-7-2 0H2V-7L11-5 6-16 10-15 5-27 8-26 3-37 5-36Z"/>
+    <g id="stand">
+      <use href="#pine" transform="translate(-13) scale(.6 .84)"/><use href="#pine" transform="scale(.9 1.17)"/>
+      <use href="#pine" transform="translate(12) scale(.72 .62)"/><use href="#pine" transform="translate(23) scale(.62 .95)"/>
+    </g>
+    <path id="swallow" d="M0 0q7-.5 11 3 6-6 13-5-9 2-12 9Q9 3 0 0"/>
+  </defs>
+  <g mask="url(#edge)">
+    <path fill="url(#sky)" d="M0 0h760v220H0z"/>
+    <circle cx="476" cy="93" r="59" fill="url(#sun)"/>
+    <path fill="#fff5db" opacity=".8" d="M267 82q13-8 39-8 12-15 24-12 29-19 56 10 16-2 51 9zm96 11q8-2 18-3h76l22 3zm242-54q21-12 32-10 15-14 40-3 19-1 48 13z"/>
+    <path fill="#c6beb1" d="m0 155 79 4 57-21 41 8 77-24 34 8 19-8 45-9 30-11 13-2 34 18 56 24 61-19 43-5 60-33 42 13 69-22v144H0Z"/>
+    <path fill="#91aca7" d="m230 155 83-15 13-7 33-4 33-14 35 6 15-6 52-26 29-20 21-12 10-11 20-1 9 9 17 10 10 12 28 13 47 15 42 4 33-6v118H230Z"/>
+    <path fill="#6d9094" d="m573 46 12 11 15 7 11 12 24 11 44 14 57 9 24-9v83l-131-38-48-36-22-20 15-7-17-12z"/>
+    <path fill="#fff7df" d="m454 110 40-21 28-21 20-11 12-12 11-2 11 2 9 10 16 9 10 12 25 12 16 5-22-2-31-15 10 16-34-28 3 12-12-17-16 16 8-14-19 12-13 13 5-12-25 16 8-10-31 19 5-8z"/>
+    <path stroke="#fdf2d5" stroke-width="2" d="m515 98-18 17m65-38-25 34m38-20 20 24m-75-26-18 15" opacity=".65"/>
+    <path fill="#729f96" d="m0 149 77-19 43 2 20-10 39-3 15-6 42 16 24-2 69 14 25 2 34 8 79-8 91-25 18-3 29-12 52-6 50-17 53 5v135H0z"/>
+    <path fill="#4a8f88" d="M0 171c89-15 123-38 191-35 42 1 77 17 103 20 58 8 99-2 154-13 62-13 124-9 189-26l123-31v134H0Z"/>
+    <path fill="url(#hill)" d="M0 189q60-22 146-24c65-2 92-17 136-15 47 2 82 24 129 23 85 1 111-36 205-38q54 0 144-34v119H0Z"/>
+    <path fill="#acd2bc" d="m301 220 65-10 115-27q18-4-33-4-86-3-11-11 58-5 60-9 5-3-30-4 46-1 41 4 0 5-58 11-53 4 14 5 103 2 38 15l-79 30z"/>
+    <g fill="#275f61">
+      <use href="#stand" transform="translate(580 165) scale(.5)"/><use href="#stand" transform="translate(607 160) scale(.58 .76)"/>
+      <use href="#stand" transform="translate(635 162) scale(.7 .83)"/><use href="#stand" transform="translate(663 150) scale(.5 .66)"/>
+      <use href="#stand" transform="translate(690 147) scale(.82 .8)"/><use href="#stand" transform="translate(734 139) scale(1 1.07)"/>
+      <path d="M760 111q-58 24-117 32c-79 10-88 27-143 24l42 19 150 34h68Z"/>
+    </g>
+    <g fill="#173f42">
+      <path d="M760 125q-57 29-131 38c-65 8-95 34-150 37q-28 2-56 20h337zM0 186q103-6 147-21c82-23 142 30 242 30l-91 25H0Z"/>
+      <use href="#stand" transform="translate(707 175) scale(1.2 1.65)"/>
+      <use href="#stand" transform="translate(751 152) scale(1.22 1.96)"/>
+      <use href="#stand" transform="translate(656 181) scale(.87 1.17)"/>
+      <use href="#stand" transform="translate(612 193) scale(.9 1.37)"/>
+      <use href="#stand" transform="translate(570 197) scale(.73 .92)"/>
+      <use href="#stand" transform="translate(539 211) scale(.49 .68)"/>
+      <use href="#stand" transform="translate(238 188) scale(.5 .85)"/>
+      <use href="#stand" transform="translate(273 190) scale(.7 .66)"/>
+      <use href="#stand" transform="translate(290 193) scale(.6 .5)"/>
+      <use href="#swallow" transform="translate(365 38) rotate(-8)"/>
+      <use href="#swallow" transform="translate(332 47) scale(.62) rotate(7)"/>
+      <use href="#swallow" transform="translate(390 53) scale(.68) rotate(10)"/>
+    </g>
+    <path d="M0 0h760v220H0z" filter="url(#ink)" opacity=".15" style="mix-blend-mode:multiply"/>
+  </g>
+</svg>

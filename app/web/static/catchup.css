@@ -1,0 +1,31 @@
+.backlog h2, .backlog h3, .backlog p { margin: 0 }
+.backlog h2 { font: 700 20px/1.3 var(--face); letter-spacing: -.024em }
+.backlog h3 { font: 700 16px/1.5 var(--face) }
+.backlog p { margin-top: 6px }
+.backlog form { margin-top: 18px }
+.backlog form .row { align-items: flex-end }
+.backlog form label { min-width: min(185px,100%); max-width: 100% }
+.backlog-pair { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; margin: 14px 0 }
+.backlog-total, .recovery-option { border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; overflow-wrap: anywhere }
+.backlog-total { background: var(--panel2) }
+.backlog-total:nth-child(2) { background: #fffbf3; border-color: #e8dfcb }
+.backlog-total summary { width: 100%; padding: 0; font-size: 15px }
+.backlog-total summary strong, .recovery-clock { display: block; font: 400 clamp(24px, 2.4vw, 36px)/1.3 var(--title); color: var(--pine); margin: 6px 0 }
+.backlog-total summary small { color: var(--accent) }
+.backlog-total summary .icon { width: 16px; margin-left: 4px }
+.backlog-total[open] summary .icon { transform: rotate(90deg) }
+.backlog-list { margin: 10px 0 0; padding: 0; list-style: none }
+.backlog-list li { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; border-top: 1px solid var(--line); padding: 9px 0; font-size: 14px }
+.backlog-list li > span { flex: 1 1 12em; min-width: 0 }
+.backlog-list small { display: block; font-size: 13px; color: var(--muted) }
+.backlog-list .warn, .backlog-list .shifted, .backlog .warn { color: var(--warn) }
+.backlog-overlap { padding: .6em .8em; background: var(--amber); border-radius: 8px; color: var(--warn); font-size: 14px }
+.recovery-intro { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; border-radius: 10px; padding: 12px 16px; background: var(--pine); color: white; margin: 14px 0 10px; overflow-wrap: anywhere }
+.recovery-day { margin-top: 22px }
+.recovery-day h3 span { font-size: 13px; padding: 4px 8px; margin-left: 6px; color: var(--accent2); background: var(--mint); border-radius: 6px }
+.recovery-option:first-child { border-top: 3px solid var(--accent) }
+.recovery-option:nth-child(2) { border-top: 3px solid #cca978 }
+@media (max-width: 960px) {
+  .backlog-pair { grid-template-columns: minmax(0,1fr); gap: 10px }
+  .backlog-total, .recovery-option { padding: 14px }
+}

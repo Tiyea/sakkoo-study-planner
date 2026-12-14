@@ -1,0 +1,45 @@
+<div class="pick-box" id="pickbox-{{ rid }}">
+  {% if previous is not none and not videos %}
+  <p class="hint" role="status">That suggestion changed. Pick a section manually.</p>
+  {% endif %}
+  <div class="row">
+    <select aria-label="Course" onchange="pickCourse(this)" data-rid="{{ rid }}" class="st-sel" style="width:auto">
+      <option value="">course…</option>
+      {% for c in courses %}
+      <option value="{{ c.id }}" {{ 'selected' if c.id==course_id }}>
+        {{ c.title }}{% if c.teacher %} — {{ c.teacher }}{% endif %}</option>
+      {% endfor %}
+    </select>
+    {% if sections %}
+    <select aria-label="Section" onchange="pickSection(this)" data-rid="{{ rid }}" class="st-sel" style="width:auto">
+      <option value="">section…</option>
+      {% for s in sections %}
+      <option value="{{ s.id }}"{% if videos and s.id == previous %} selected{% endif %}>{{ s.title }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+    <span class="hint">then tick videos in order</span>
+  </div>
+  <div id="pick-vids-{{ rid }}">{% if videos %}{% include 'partials/pick_videos.html' %}{% endif %}</div>
+</div>
+<script>
+function pickCourse(sel){
+  const rid = sel.dataset.rid, course = sel.value;
+  const box = document.getElementById('pickbox-'+rid);
+  document.getElementById('pick-vids-'+rid).replaceChildren();
+  const section = box.querySelector('select[aria-label="Section"]');
+  if (section) section.disabled = true;
+  fetch('/api/review/pick/'+rid+(course ? '?course_id='+course : ''))
+    .then(r=>r.text()).then(h=>{if(sel.value===course && box.isConnected) box.outerHTML=h;});
+}
+function pickSection(sel){
+  const rid = sel.dataset.rid, section = sel.value;
+  const box = document.getElementById('pick-vids-'+rid);
+  box.replaceChildren();
+  if (!section) return;
+  fetch('/api/review/pick/videos/'+section+'?rid='+rid)
+    .then(r=>r.text()).then(h=>{
+      if(!sel.disabled && sel.value===section && box.isConnected) box.innerHTML=h;
+    });
+}
+</script>

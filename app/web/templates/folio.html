@@ -1,0 +1,37 @@
+{# Static, hand-drawn icons. All meaningful controls retain a visible or accessible label. #}
+{% macro icon(name) -%}
+<svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+{% if name=='planner' %}<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 3v18m4-13h4m-4 5h3M2 8h3m-3 5h3"/>
+{% elif name=='library' %}<rect x="3" y="7" width="18" height="14" rx="3"/><path d="M6 3h12m-8 8 5 3-5 3Z"/>
+{% elif name=='import' %}<path d="M4 13v6q0 2 2 2h12q2 0 2-2v-6M12 16V3m-5 5 5-5 5 5"/>
+{% elif name=='calendar' %}<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18M8 15h1m4 0h1m-6 3h1"/>
+{% elif name=='setup' %}<path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>
+{% elif name=='diag' %}<path d="M2 12h5l4-9 4 18 3-9h4"/>
+{% elif name=='clock' %}<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>
+{% elif name=='play' %}<path d="M7 4v16l13-8Z"/>
+{% elif name=='rest' %}<path d="M3 9h14v5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6Zm14 1h2a3 3 0 0 1 0 6h-2M7 3v2m5-2v2"/>
+{% elif name=='pen' %}<path d="M16 4q2-2 4 0t0 4L8 20l-5 1 1-5zm-2 2 4 4"/>
+{% elif name=='tick' %}<path d="m4 13 5 5L20 6"/>
+{% elif name=='alert' %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5m0 4v.2"/>
+{% elif name=='search' %}<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+{% elif name=='sync' %}<path d="M4 10a8 8 0 0 1 14-4l2 3m0-6v6h-6m6 5a8 8 0 0 1-14 4l-2-3m0 6v-6h6"/>
+{% elif name=='file' %}<path d="M5 3h9l5 5v13H5Zm9 0v5h5M9 12h6m-6 4h4"/>
+{% elif name=='queue' %}<path d="M8 6h13M8 12h13M8 18h13M3 6h.4M3 12h.4M3 18h.4"/>
+{% elif name=='behind' %}<path d="M4 9a9 9 0 1 1 .5 7M3 4v6h6m3-2v5l3 2"/>
+{% elif name=='arrow' %}<path d="M3 12h17m-6-6 6 6-6 6"/>
+{% endif %}</svg>
+{%- endmacro %}
+
+{% macro heading(title, description, label='Study planner') %}
+<header class="vista">
+  <div>
+    <p class="eyebrow">{{ label }}</p>
+    <h1>{{ title }}</h1>
+    <p class="sub">{{ description }}</p>
+  </div>
+</header>
+{% endmacro %}
+
+{% macro meter(done, total) -%}
+<span class="meter" aria-hidden="true"><i style="width:{{ (100*done / total)|round(2) if total else 0 }}%"></i></span>
+{%- endmacro %}

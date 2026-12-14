@@ -1,0 +1,4 @@
+<section class="preview-list"><div class="rail-head"><h2>Plan preview</h2><a href="/planner/catch-up" class="shortcut" target="_blank" rel="noopener">Compare saved backlog in a new tab ↗</a></div>{% include "pdf_days.html" %}
+<form class="card" hx-post="/api/pdf-plan/accept" hx-target="#pdf-preview"><input type="hidden" name="token" value="{{ token }}">
+{% if replacing %}<p class="msg warn">Accepting replaces the active PDF plan on these dates, even for a repeated import. Prior revisions stay in history. Calendar events do not change.</p>{% endif %}
+<button class="btn">Accept this plan</button></form></section>

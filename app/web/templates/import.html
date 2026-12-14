@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "folio.html" import icon, heading, meter %}
+{% set active = 'import' %}
+{% block title %}Week import · Sakkoo Study Planner{% endblock %}
+{% block content %}
+{{ heading('Week import', 'Review each row before saving your counselor’s PDF.', 'Study · Weekly PDF') }}
+
+<section class="card uploader">
+  <div class="upload-title">{{ icon('file') }}<div><h2>Upload this week's PDF</h2>
+  <p class="desc">One-page landscape Excel export · Saturday–Friday.</p></div></div>
+  <form hx-post="/api/import/upload" hx-encoding="multipart/form-data"
+        hx-target="#review" class="file-tray">
+    <div class="row">
+      <div class="grow"><input type="file" aria-label="Weekly PDF" name="file" accept=".pdf" required></div>
+      <button class="btn" type="submit"><span class="btn-label">Parse &amp; review</span></button>
+    </div>
+  </form>
+  <p class="hint">Nothing reaches your plan or calendar until you confirm.</p>
+  <div id="review"></div>
+</section>
+
+{% if weeks %}
+<section class="card">
+  <h2>Imported weeks</h2>
+  <div class="scroller"><table class="grid">
+    <thead><tr><th>#</th><th>Week</th><th>Imported</th></tr></thead>
+    <tbody>
+      {% for w in weeks %}
+      <tr><td class="mono">{{ w.id }}</td><td>{{ w.label }}</td>
+          <td class="mono">{{ w.imported_at[:16] }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,24 @@
+<div id="queue-box">
+  <p class="hint" style="margin-bottom:12px">Unwatched videos in course order.
+    Hours use speed {{ speed }}×{{ '+ ' ~ (extra[1]|round ~ ' min' if extra[0]=='flat' else ' + ' ~ extra[1] ~ '%') }}.
+    <b>#</b> is the part number within the section.</p>
+  {% for q in queue %}
+  <div class="day-block track">
+    <div class="day-h">{{ q.subject }}
+      <span class="hint" style="font-weight:400">— {{ q.teacher or 'course ' ~ q.course_id }} ·
+        {{ q.count }} videos · {{ (q.minutes/60)|round(1) }} h</span></div>
+    <table class="grid tracks">
+      <thead><tr><th>Part</th><th>Video title</th><th>Min</th></tr></thead>
+      {% for v in q.videos %}
+      <tr>
+        <td class="pnum" style="width:50px">#{{ v.position }}</td>
+        <td><span dir="rtl">{{ v.title }}</span></td>
+        <td class="mono" style="width:60px">{{ v.minutes or '—' }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% else %}
+    <p class="hint" style="text-align:center;padding:20px">Nothing unwatched — you're all caught up.</p>
+  {% endfor %}
+</div>

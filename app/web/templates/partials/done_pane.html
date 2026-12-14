@@ -1,0 +1,37 @@
+<div class="done-pane" id="done-{{ plan_day_id }}">
+  <p class="hint">Tick what you actually finished today — parts tick separately
+    (a part 1/2 marks just that part).</p>
+  {% for b in blocks %}
+  <label class="dp"><input type="checkbox" class="dpc" value="{{ b.block_id }}"
+    {{ 'checked' if b.status=='watched' or b.block_done }}>
+    <span dir="rtl">{{ b.title }}</span>
+    {% if b.chunk %}<span class="hint">({{ b.chunk }})</span>{% endif %}
+    {% if b.status=='watched' %}<span class="pill ok">watched</span>
+    {% elif b.block_done %}<span class="pill warn">part done</span>{% endif %}
+  </label>
+  {% endfor %}
+  <div class="row" style="margin-top:8px">
+    <button class="btn secondary" onclick="markDone({{ plan_day_id }})">Mark watched</button>
+    <button class="btn secondary" onclick="markAllDone({{ plan_day_id }})">All done</button>
+  </div>
+</div>
+<style>
+.dp{display:flex;align-items:center;gap:6px;padding:3px;font-size:13px}
+.dpc{flex:none}
+</style>
+<script>
+function markDone(pdid){
+  const ids=[...document.querySelectorAll('#done-'+pdid+' .dpc:checked')].map(c=>c.value);
+  fetch(`/api/plan/${pdid}/mark-done`,{method:'POST',
+    headers:{'Content-Type':'application/x-www-form-urlencoded'},
+    body:'block_ids='+ids.join(',')})
+    .then(r=>r.text()).then(h=>{document.getElementById('done-'+pdid).outerHTML=
+      '<div class="msg ok">Saved — catch-up now starts after these.</div>';});
+}
+function markAllDone(pdid){
+  fetch(`/api/plan/${pdid}/mark-done`,{method:'POST',
+    headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'block_ids='})
+    .then(r=>r.text()).then(h=>{document.getElementById('done-'+pdid).outerHTML=
+      '<div class="msg ok">Saved — catch-up now starts after these.</div>';});
+}
+</script>

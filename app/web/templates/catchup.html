@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% from "folio.html" import heading, icon %}
+{% set active = 'planner' %}
+{% block title %}Backlog &amp; catch-up · Sakkoo{% endblock %}
+
+{% macro minutes(bucket) -%}
+  {% if bucket.minutes is not none %}{{ bucket.minutes }} min{% if bucket.unknown %} + {% endif %}{% endif %}{% if bucket.unknown %}{{ bucket.unknown }} unknown{% endif %}
+{%- endmacro %}
+
+{% macro bucket(key, label, data, caption) %}
+<details class="backlog-total" id="{{ key }}">
+  <summary>
+    <span>{{ label }}</span><strong>{{ minutes(data) }}</strong>
+    <small>{{ data.rows|length }} {{ 'lesson' if key=='course' else 'task' }}{{ 's' if data.rows|length != 1 }} · View details {{ icon('arrow') }}</small>
+  </summary>
+  <p class="hint">{{ caption }}</p>
+  <ul class="backlog-list">
+    {% for item in data.rows %}
+    <li>
+      <span>
+        <small><bdi>{{ item.subject }}</bdi> · {{ item.kind }}{% if item.due %} · due {{ item.due }}{% endif %}</small>
+        <bdi>{{ item.title }}</bdi>
+        {% if item.course %}<small><bdi>{{ item.course }}</bdi>{% if item.speed %} · {{ '%g'|format(item.speed) }}× · {{ item.position }}{% endif %}</small>{% endif %}
+        {% if item.key in r.overlap %}<small>Also in {{ 'the PDF' if key=='course' else 'course backlog' }}</small>{% endif %}
+        {% if item.note %}<small class="warn">{{ item.note }}</small>{% endif %}
+      </span>
+      <b>{{ item.minutes|string ~ ' min' if item.minutes is not none else 'Unknown' }}</b>
+    </li>
+    {% else %}<li>No unfinished {{ 'lessons before the course frontier' if key=='course' else 'requirements from accepted, past-due PDF dates' }}.</li>{% endfor %}
+  </ul>
+</details>
+{% endmacro %}
+
+{% macro outcome(result, label) %}
+<article class="recovery-option">
+  <h3>{{ label }}</h3>
+  {% if not result %}
+    <p>No later PDF day for <bdi>{{ r.subject }}</bdi>. Nothing was moved.</p>
+  {% else %}
+    <div class="recovery-clock">
+      {% if not result.pending %}No work left
+      {% elif result.unknown %}Finish unknown
+      {% elif not result.finish %}No time left
+      {% else %}{{ result.finish }}{% endif %}
+    </div>
+    {% if result.pending %}
+      {% if result.unknown %}
+      <p class="warn">Missing timing for {{ result.unknown }} task(s). Times below cover known work only.</p>
+      {% endif %}
+      {% if result.overflow %}
+      <p class="warn">{{ 'At least ' if result.unknown }}{{ result.overflow }} min outside available time{% if result.finish %} if you continued past the cutoff{% endif %}.</p>
+      {% elif not result.unknown %}<p>Fits before the cutoff.</p>{% endif %}
+      {% if result.reviews %}<p class="warn">{{ result.reviews }} practice choice(s) still need review.</p>{% endif %}
+      <p class="hint">{{ result.padding }} min video buffer · {{ result.rests }} min breaks</p>
+    {% endif %}
+    {% if result.shifts or result.blocked %}
+    <details>
+      <summary>{{ result.changes }} block change{{ 's' if result.changes != 1 }} · See timing</summary>
+      <p class="hint">Start times: current → option. A dash means not scheduled here.</p>
+      <ul class="backlog-list">
+        {% for s in result.shifts %}
+        <li>
+          <span>
+            <small><bdi>{{ s.item.subject }}</bdi>{% if s.catchup %} · catch-up{% endif %}</small>
+            <bdi>{{ s.item.title }}</bdi>{% if s.chunk %} · {{ s.chunk }}{% endif %}
+            {% if s.outside %}<small class="warn">Outside available time</small>{% endif %}
+          </span>
+          <b class="{{ 'shifted' if s.changed }}">{{ s.before or '—' }} → {{ s.after or '—' }}</b>
+        </li>
+        {% endfor %}
+        {% for item in result.blocked %}<li><bdi>{{ item.title }}</bdi><b>Unknown</b></li>{% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+  {% endif %}
+</article>
+{% endmacro %}
+
+{% block content %}
+<link rel="stylesheet" href="/static/catchup.css?v=1">
+{{ heading('Backlog & catch-up', 'Compare your remaining workload without changing your plan.', 'Planner · ' ~ r.today ~ ' · ' ~ r.time ~ ' Tehran') }}
+<section class="card backlog">
+  <div class="rail-head">
+    <h2>Time left to study</h2>
+    <a class="shortcut" href="/planner">Weekly planner {{ icon('arrow') }}</a>
+  </div>
+  <div class="backlog-pair">
+    {{ bucket('course', 'Behind in courses', r.courses, 'Unwatched lessons before the furthest watched or imported lesson per course and year. Skipped lessons do not count.') }}
+    {{ bucket('overdue', 'Overdue PDF work', r.overdue, 'Required video and practice from active accepted plans due before today in Tehran. No drafts or optional extras.') }}
+  </div>
+  <p class="hint">Watch time rounds up per lesson at your current speed. Practice uses accepted minutes. Breaks and buffers appear only in the forecast.</p>
+  {% if r.unplanned %}
+  <details id="unplanned-dates">
+    <summary>Past PDF dates without a saved plan · {{ r.unplanned|length }}</summary>
+    <p class="hint">These dates may include finished work or work carried into another plan. They add no separate minutes to the comparison. Open an imported week to review it.</p>
+    <div class="row">{% for stamp, week in r.unplanned.items() %}<a href="/planner?week_id={{ week }}">{{ stamp }}</a>{% endfor %}</div>
+  </details>
+  {% endif %}
+  {% if r.overlap %}<p class="backlog-overlap">{{ r.overlap|length }} shared video{{ 's' if r.overlap|length != 1 }} in both views. Don’t add these totals together. The forecast counts each lesson once.</p>{% endif %}
+</section>
+{% if not r.subjects %}
+<section class="card">
+  <h2>No overdue work in accepted plans</h2>
+  <p>An imported week alone doesn’t count. Compare after an accepted assignment passes its due day in Tehran.</p>
+</section>
+{% else %}
+<section class="card backlog">
+  <h2>When could I finish?</h2>
+  <p>Preview only. Your plan, order and calendar stay unchanged.</p>
+  <form method="get" action="/planner/catch-up">
+    <div class="row">
+      <label>Overdue subject<select name="subject">{% for s in r.subjects %}<option value="{{ s }}" {{ 'selected' if s == r.subject }} dir="auto">{{ s }}</option>{% endfor %}</select></label>
+      <label>Try on<select name="day">{% for d in r.dates %}<option value="{{ d }}" {{ 'selected' if d == r.date }}>{{ 'Today · ' if d == r.today }}{{ d }}</option>{% endfor %}</select></label>
+      <button class="btn">Compare</button>
+    </div>
+    <details{{ ' open' if error }}>
+      <summary>Hours for days without a saved plan</summary>
+      <div class="row">
+        <label>Study windows<input name="windows" value="{{ windows }}" required maxlength="240"></label>
+      </div>
+      <p class="hint">Example: 13:00-18:45,20:00-22:00. Saved hours always take priority.</p>
+    </details>
+  </form>
+  {% if error %}<p class="msg warn" role="alert">{{ error }}</p>{% else %}
+  <div class="recovery-intro">
+    <span><bdi>{{ r.subject }}</bdi> · {{ minutes(r.selected) }} to catch up</span>
+    <span>{{ 'No later subject day' if r.no_next else 'Next subject day · ' ~ r.days[1].date }}</span>
+  </div>
+  <p class="hint">Forecast from current progress. Today starts no earlier than now. Missed work goes first in its subject, or last if the subject isn’t on that day. A lesson already required earlier stays there. Only these dates are compared. Work outside the study windows stays unscheduled; it isn’t pushed into the next day.</p>
+  {% for d in r.days %}
+  <section class="recovery-day">
+    <h3>{{ 'Today · ' if d.date == r.today }}{{ d.date }} <span>{{ d.source }}</span></h3>
+    <p class="hint">{{ d.windows }}{% if d.saved_cutoff %} · Saved cutoff {{ d.saved_cutoff }}{% endif %} · Current forecast: {{ d.first.original or '—' }}</p>
+    <p class="hint">Order: {% for s in d.subjects %}<bdi>{{ s }}</bdi>{% if not loop.last %} → {% elif not d.assigned %} (if added){% endif %}{% endfor %}</p>
+    <div class="backlog-pair">
+      {{ outcome(d.first, 'Catch up today' if r.date == r.today else 'Catch up on ' ~ r.date) }}
+      {{ outcome(d.later, 'Wait for next subject day') }}
+    </div>
+  </section>
+  {% endfor %}
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

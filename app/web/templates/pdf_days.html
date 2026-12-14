@@ -1,0 +1,113 @@
+{% from "folio.html" import icon, meter %}
+{% set weekday_names = ['Saturday','Sunday','Monday','Tuesday','Wednesday','Thursday','Friday'] %}
+{% for d in days %}
+<article class="card pdf-day" id="{{ 'accepted' if d.id else 'preview' }}-{{ d.index }}">
+  <header class="day-heading">
+    <div>
+      <h3>{{ weekday_names[d.index] }} <span>{{ d.jalali }}</span><small class="hint">({{ d.date }})</small></h3>
+      <div class="subjects">
+        {% for subject in d.subjects %}<bdi>{{ subject }}</bdi>{% else %}No assigned subjects{% endfor %}
+        {% if d.projected %}<span class="hint">Projected from earlier planned lessons</span>{% endif %}
+      </div>
+    </div>
+    <div class="fulfillment">
+      <span>Completed or fulfilled <b>{{ d.complete }}/{{ d.tasks|length }}</b></span>
+      {{ meter(d.complete, d.tasks|length) }}
+    </div>
+  </header>
+  <div class="pdf-stats">
+    {% for label,key in [('Required instruction','video'),('Required practice','practice'),('Extra study','extra'),('Breaks','rest'),('Total planned','total'),('Available','capacity')] %}
+      <div><span>{{ label }}</span><b>{{ d.totals[key] }}m</b></div>
+    {% endfor %}
+    <div><span>Estimated finish</span><b>{{ d.totals.finish }}</b></div>
+  </div>
+  {% if d.totals.deficit %}<p class="msg warn">Needs {{ d.totals.deficit }} additional minutes. Adjust the study windows and preview again.</p>
+  {% else %}<p class="hint">{{ d.totals.remaining }} minutes available after planned work.</p>{% endif %}
+  {% if d.totals.midnight or d.totals.sleep %}<p class="msg warn">{{ 'The estimate reaches the following day. ' if d.totals.midnight }}{{ 'The estimate crosses the cutoff saved with this plan.' if d.totals.sleep }}</p>{% endif %}
+  {% if d.tasks|selectattr('status','equalto','Unresolved')|list %}<p class="msg warn">Timing is incomplete. Review unresolved assignments before relying on the finish estimate.</p>{% endif %}
+  {% if d.id and d.warnings %}
+  <p class="msg warn">{{ d.warnings|join(' ') }} Review a new preview before replacing this plan.</p>
+  <form hx-post="/api/pdf-plan/{{ d.id }}/repreview" hx-target="#pdf-preview" hx-swap="innerHTML show:top" class="row refresh">
+    <button class="btn secondary">Preview this day from actual progress</button>
+    <small>{% if d.saved_cutoff %}Keeps this day’s saved cutoff ({{ d.saved_cutoff }}). To use study windows alone, start a new preview above.{% else %}To project multiple days together, preview a range or week above.{% endif %}</small>
+  </form>{% endif %}
+  {% if token and d.subjects|length > 1 %}<details class="subject-order"><summary>Change subject order</summary>
+  {% for s in d.subjects %}<form class="row" hx-post="/api/pdf-plan/change" hx-target="#pdf-preview">
+    <input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="day" value="{{ d.index }}"><input type="hidden" name="subject" value="{{ s }}">
+    <bdi>{{ s }}</bdi>{% if not loop.first %}<button class="btn secondary" name="move" value="-1">Earlier</button>{% endif %}
+    {% if not loop.last %}<button class="btn secondary" name="move" value="1">Later</button>{% endif %}
+  </form>{% endfor %}</details>{% endif %}
+  <div class="day-layout">
+    {% if d.timeline %}
+    <details open class="blocks"><summary>Study timeline</summary>
+      <form {% if d.id %}hx-post="/api/pdf-plan/{{ d.id }}/done" hx-target="next output" id="complete-{{ d.id }}"{% endif %}>
+      <ol class="pdf-timeline">
+        {% for b in d.timeline %}
+        <li class="segment {{ b.kind }}{{ ' finished' if b.done else '' }}">
+          <time>{{ b.start_time }}–{{ b.end_time }}</time>
+          <span class="spot">{{ icon('tick' if b.done else ('rest' if b.kind=='rest' else 'play' if b.kind=='video' else 'pen')) }}</span>
+          <div class="slot">
+            <div class="block-kind">{{ b.minutes }}m · {{ b.role }} {{ b.kind if b.kind!='rest' }} {{ b.chunk }}</div>
+            {% if b.kind!='rest' %}<bdi>{{ b.title }}</bdi>{% endif %}
+            {% if b.overflow %}<strong class="pill warn">Outside window</strong>{% endif %}
+            {% if b.needs_review %}<strong class="pill warn">Exercise review needed</strong>{% endif %}
+          </div>
+          {% if not b.needs_review and d.id and b.kind!='rest' %}
+          <label><input type="checkbox" name="block_ids" value="{{ b.id }}" {% if b.done %}checked disabled{% endif %}> {{ 'Completed' if b.done else 'Finished' }}</label>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% if d.id %}<button class="btn secondary">Record selected completion</button>{% endif %}
+      </form><output aria-live="polite"></output>
+    </details>
+    {% endif %}
+    <details open class="tasks"><summary>Assignments and progress</summary>
+      {% for t in d.tasks %}
+      <div class="pdf-assignment">
+        <div class="task-title">
+          <strong><bdi>{{ t.subject }}</bdi></strong>
+          <small>{{ t.role }} {{ 'instruction' if t.kind=='video' else t.kind }}</small>
+          <span class="pill {{ 'ok' if d.states[t.key] in ['Completed','Fulfilled'] else 'warn' if d.states[t.key] in ['Overdue','Unresolved'] else '' }}">{{ d.states[t.key] }}</span>
+        </div>
+        <div class="brief">PDF · <bdi>{{ t.original }}</bdi> <small>· due {{ t.due }}</small></div>
+        {% if t.progress %}<div class="resume"><bdi>{{ t.progress }}</bdi></div>{% endif %}
+        {% if t.title %}<div class="picked">Selected · <bdi>{{ t.title }}</bdi></div>{% endif %}
+        {% if t.reason %}<div class="hint">{{ t.reason }}</div>{% endif %}
+        {% if d.id and t.key in d.bookmarks %}
+          {% with mark=d.bookmarks[t.key] %}{% include "partials/bookmark.html" %}{% endwith %}
+        {% elif t.source %}<div class="hint">{{ t.minutes }}m · <bdi>{{ t.source }}</bdi></div>{% endif %}
+        {% if t.review %}<div class="msg warn">{{ t.review }}{% if d.id %} Generate a new preview to review this task.{% endif %}</div>{% endif %}
+        {% if t.reconcile and t.video %}
+        <form class="pdf-controls" hx-post="/api/pdf-plan/confirm-position" hx-target="next output">
+          <input type="hidden" name="video_id" value="{{ t.video }}">
+          <label>Actual video minutes <input name="minutes" type="number" min="0" max="1440" required></label>
+          <label>Actual seconds <input name="seconds" type="number" min="0" max="59" value="0" required></label>
+          <button class="btn secondary">Confirm playback position</button>
+          <small>Use the video's current timestamp, or 0:00 to restart.</small>
+        </form><output aria-live="polite"></output>
+        {% endif %}
+        {% if token and t.can_adjust %}
+        <details {% if t.review %}open{% endif %}><summary>Choose suitable exercises</summary>
+          <form class="pdf-controls" hx-post="/api/pdf-plan/change" hx-target="#pdf-preview">
+            <input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="day" value="{{ d.index }}">
+            <input type="hidden" name="practice_key" value="{{ t.key }}">
+            <label>Exercises for this selection<input name="exercises" dir="auto" maxlength="500" value="{{ t.adjustment }}" placeholder="Source and exercises"></label>
+            <button class="btn secondary">Save exercise choice</button>
+            <small>Clear the field and save to restore the original review. The imported PDF stays unchanged.</small>
+          </form>
+        </details>{% endif %}
+      </div>
+      {% else %}<p class="hint">No assignments on this day.</p>
+      {% endfor %}
+    </details>
+  </div>
+  {% if token %}{% for o in d.offers %}
+  <form class="pdf-controls offer" hx-post="/api/pdf-plan/change" hx-target="#pdf-preview">
+    <input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="day" value="{{ d.index }}">
+    <p>Beyond the PDF target · <bdi>{{ o.subject }}</bdi> · <bdi>{{ o.title }}</bdi> · {{ o.minutes }}m study and practice</p>
+    <button class="btn secondary" name="approve" value="{{ o.video }}">Approve extra lesson</button>
+    <button class="btn secondary" name="decline" value="{{ o.video }}">Decline</button>
+  </form>{% endfor %}{% endif %}
+</article>
+{% endfor %}

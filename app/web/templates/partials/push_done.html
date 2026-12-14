@@ -1,0 +1,20 @@
+{% if res.failed %}
+  <div class="msg warn">{{ res.created }} of {{ res.created + res.failed }} events pushed
+    — {{ res.failed }} failed. Press push again to continue where it stopped.</div>
+{% else %}
+  <div class="msg ok">{{ res.created }} synchronized · {{ res.existing }} previously pushed. ✓</div>
+{% endif %}
+<table class="grid" style="margin-top:10px">
+  <thead><tr><th>Event</th><th>Start</th><th>Link</th></tr></thead>
+  <tbody>
+  {% for e in events %}
+    <tr><td>{{ e.summary }}</td>
+        <td class="mono">{{ (e.start or '')[:16] }}</td>
+        <td>{% if e.html %}<a href="{{ e.html }}" target="_blank">open ↗</a>
+            {% else %}—{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<a class="btn secondary" style="margin-top:10px"
+   href="https://calendar.google.com/calendar/u/0/r" target="_blank">
+  Open in Google Calendar ↗</a>

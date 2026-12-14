@@ -1,0 +1,39 @@
+[project]
+name = "sakkoo-study-planner"
+version = "0.1.0"
+description = "Local study planner that syncs sakkoo.ir videos into Google Calendar"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "jinja2>=3.1",
+    "requests>=2.32",
+    "beautifulsoup4>=4.12",
+    "pdfplumber>=0.11",
+    "jdatetime>=5.0",
+    "google-api-python-client>=2.150",
+    "google-auth-oauthlib>=1.2",
+    "google-auth-httplib2>=0.2",
+    "python-multipart>=0.0.9",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.8",
+    "httpx>=0.28",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = [
+    "B008",   # FastAPI idiom: File()/Form() in argument defaults is correct
+    "E501",   # template HTML strings & messages; formatter handles code lines
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
