@@ -11,10 +11,13 @@ from zoneinfo import ZoneInfo
 import jdatetime
 
 from .. import db, paths
+from ..mapping.resolve import stated_grade_chapter
 from ..sakkoo import queue
 from ..text import normalize
 from . import progress
 from .engine import REST_MIN, QueueItem, _split
+
+GRADE_BY_YEAR = {"دهم": 10, "یازدهم": 11, "دوازدهم": 12}
 
 
 def today():
@@ -447,7 +450,16 @@ class Resolution:
             t.status, t.reason = "Unresolved", "Target missing from the active library. Review the mapping."
             return t
         track = cat.tracks[v["track"]]
-        prefix = track[: track.index(v) + 1]
+        order = track.index(v)
+        grade = GRADE_BY_YEAR.get(v["track"][1])
+        stated = stated_grade_chapter(row["raw_topic"]) if self.focus_day else None
+        if stated and grade and grade != stated[0]:
+            t.title, t.status = v["title"], "Unresolved"
+            t.reason = f"PDF grade does not match the confirmed lesson (Grade {grade}). Review the mapping."
+            return t
+        # A known grade gives a safe sequence within this exact course.
+        # Untagged sections do not prove that earlier videos share a grade.
+        prefix = [v] if self.focus_day and grade is None else track[: order + 1]
         day.baseline.update({str(x["id"]): cat.stamp(x["id"]) for x in prefix})
         t.progress = "Watched: " + (
             ", ".join(x["title"] for x in prefix if x["status"] == "watched") or "none through target"
@@ -478,16 +490,22 @@ class Resolution:
             return t
         eligible = [
             x
-            for x in ([v] if self.focus_day else prefix)
+            for x in prefix
             if x["status"] == "unwatched" and x["id"] not in self.projected and x["id"] not in reserved
         ]
         if not eligible:
             t.status, t.reason = "Shared", "Covered by another instruction block in this plan."
             return t
         chosen = eligible[0]
-        t.reason = (
-            "Earliest unfinished lesson in course order." if chosen != v else "Next unfinished PDF lesson."
-        )
+        if self.focus_day and grade and chosen != v:
+            label = f"Chapter {stated[1]} · {v['title']}" if stated else v["title"]
+            t.reason = f"Continue from your progress (Grade {grade}). PDF target: {label}"
+        else:
+            t.reason = (
+                "Earliest unfinished lesson in course order."
+                if chosen != v
+                else "Next unfinished PDF lesson."
+            )
         plan = cat.instruction(t, chosen)
         if t.status == "Unresolved":
             return t
@@ -497,8 +515,8 @@ class Resolution:
             t.minutes = 0
         self.selected.add(t.video)
         day.watch[str(t.video)] = plan
-        if len(prefix) - 1 > self.targets.get(v["track"], (None, -1))[1]:
-            self.targets[v["track"]] = (row, len(prefix) - 1)
+        if order > self.targets.get(v["track"], (None, -1))[1]:
+            self.targets[v["track"]] = (row, order)
         return t
 
     def practice(self, row, key, paired=None, pdf=True, role="Required"):
@@ -612,12 +630,26 @@ class Resolution:
         if any(t.status == "Unresolved" for t in day.tasks) or not fits([]):
             return
         for track, (row, limit) in self.targets.items():
-            for i, v in enumerate(cat.tracks[track]):
+            videos = cat.tracks[track]
+            graded = track[1] in GRADE_BY_YEAR
+            if (
+                self.focus_day
+                and graded
+                and any(
+                    v["status"] == "unwatched" and v["id"] not in self.selected for v in videos[: limit + 1]
+                )
+            ):
+                # Do not offer work past a PDF target if any lesson en route
+                # is still unplanned. The selected day's scope stays intact.
+                continue
+            for i, v in enumerate(videos):
                 vid = v["id"]
                 if v["status"] != "unwatched" or vid in self.selected or vid in self.projected:
                     continue
-                if self.focus_day and i <= limit:
-                    # Earlier lessons belong to the separate catch-up workflow.
+                if self.focus_day and (
+                    i <= limit or (not graded and v["section_id"] != videos[limit]["section_id"])
+                ):
+                    # Extras never jump ahead across an unknown grade boundary.
                     continue
                 key = f"extra:{day.week}:{day.index}:{vid}"
                 t = new_task(row, key, "video")

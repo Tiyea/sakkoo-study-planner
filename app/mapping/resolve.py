@@ -75,6 +75,14 @@ _YEAR_FA = {"دهم": "Y10", "یازدهم": "Y11", "دوازدهم": "Y12"}
 _YEAR_NUM = {"10": "Y10", "11": "Y11", "12": "Y12", "دهم": "Y10", "یازدهم": "Y11", "دوازدهم": "Y12"}
 
 
+def stated_grade_chapter(topic: str) -> tuple[int, int] | None:
+    """Read an explicit PDF grade/chapter using the same syntax as the mapper."""
+    m = _YCF_RE.search(normalize(topic))
+    if m and (key := _YEAR_NUM.get(m.group(1))) and len(m.group(2)) <= 4:
+        return int(key[1:]), int(m.group(2))
+    return None
+
+
 def resolve_row(cell) -> ResolvedRow:
     """Map a TaskCell to videos / a non-video row. Never guesses (SPEC §12)."""
     raw_topic = normalize(cell.topic)

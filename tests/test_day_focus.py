@@ -297,3 +297,98 @@ def test_day_preview_keeps_one_explicit_practice_pair_and_progress(ui):
     refreshed = single_day(ui.post(f"/api/pdf-plan/{day_id}/repreview").text)
     assert [t["status"] for t in refreshed["tasks"]] == ["Fulfilled", "Completed"]
     assert not refreshed["blocks"] and not refreshed["deferred"]
+
+
+def synthetic_grade_course():
+    """Interleave three grades in one synthetic Physics course and add another teacher."""
+    from app.planner import progress
+
+    names = {10: "دهم", 11: "یازدهم", 12: "دوازدهم"}
+    chapters = {1: "Introductory motion", 2: "Forces", 3: "Waves", 4: "Further work"}
+    with db.connect() as c:
+        c.execute("INSERT INTO courses(id,title) VALUES(141,'Another Physics course')")
+        c.execute(
+            "INSERT INTO sections(id,course_id,title,position,year) VALUES(51,141,'Another course',1,'دوازدهم')"
+        )
+        c.execute(
+            "INSERT INTO videos(id,course_id,section_id,position,title,minutes) VALUES(900,141,51,1,'Another teacher',30)"
+        )
+        for chapter in chapters:
+            for grade, year in names.items():
+                section = grade * 100 + chapter
+                c.execute(
+                    "INSERT INTO sections(id,course_id,title,position,year) VALUES(?,140,?,?,?)",
+                    # Grade 11 demonstrates the shared exact-parentheses fallback.
+                    (
+                        section,
+                        f"{chapters[chapter]} ( {year} )",
+                        10 * chapter + grade,
+                        None if grade == 11 else year,
+                    ),
+                )
+                for part in range(1, 3 if chapter in (2, 3) else 2):
+                    c.execute(
+                        "INSERT INTO videos(id,course_id,section_id,position,title,minutes,status) "
+                        "VALUES(?,140,?,?,?,60,?)",
+                        (
+                            grade * 100 + chapter * 10 + part,
+                            section,
+                            part,
+                            f"Grade {grade} synthetic {chapters[chapter]} part {part}",
+                            "watched" if grade > 10 and chapter == 1 else "unwatched",
+                        ),
+                    )
+        progress.write(c, 1221, 60, 24 * 60 + 10, 24)
+        progress.write(c, 1121, 60, 13 * 60 + 15, 13)
+
+
+@pytest.mark.parametrize(
+    ("grade", "parts", "start"),
+    [(10, [1011, 1021], 0), (11, [1121, 1122], 13 * 60 + 15), (12, [1221, 1222], 24 * 60 + 10)],
+)
+def test_day_preview_resumes_correct_grade_to_pdf_target(ui, monkeypatch, grade, parts, start):
+    monkeypatch.setattr(pdf, "today", lambda: TUESDAY)
+    synthetic_grade_course()
+    row(2, 1, "Physics", "practice", topic="Yesterday's optional review", minutes=90)
+    row(3, 1, "Physics", targets=(grade * 100 + 31, grade * 100 + 32), topic=f"سال {grade} فصل 3", tests=0)
+    row(4, 1, "Physics", targets=(grade * 100 + 41,), topic=f"سال {grade} فصل 4")
+    before = db.get_setting(f"vwatch_content_{parts[0]}")
+    html = day_button(ui)
+    day = single_day(html)
+    assert ids(day) == parts
+    assert [t["target"] for t in day["tasks"]] == [grade * 100 + 31, grade * 100 + 32]
+    assert all(t["kind"] == "video" for t in day["tasks"])
+    assert day["watch"][str(parts[0])]["start"] == start
+    assert day["tasks"][0]["minutes"] == (60 * 60 - start + 59) // 60
+    assert f"Continue from your progress (Grade {grade})" in html
+    assert "PDF target: Chapter 3" in html
+    assert "Another teacher" not in html and "Yesterday's optional review" not in html
+    assert not day["offers"]
+    assert_inside(day)
+    saved = accept(ui, html)
+    assert db.get_setting(f"vwatch_content_{parts[0]}") == before
+    assert ids(single_day(ui.post(f"/api/pdf-plan/{saved}/repreview").text)) == parts
+
+
+def test_day_preview_does_not_infer_across_mixed_or_conflicting_grades(ui):
+    synthetic_grade_course()
+    row(3, 1, targets=(1131, 1231), topic="Mixed verified picks")
+    row(3, 2, targets=(1232,), topic="سال ۱۱ فصل ۳")
+    d = single_day(day_button(ui))
+    assert not d["blocks"] and not d["offers"]
+    assert [t["status"] for t in d["tasks"]] == ["Unresolved", "Unresolved"]
+    assert "PDF grade does not match" in d["tasks"][1]["reason"]
+
+
+def test_day_preview_untagged_does_not_pull_another_section(ui):
+    with db.connect() as c:
+        c.execute(
+            "INSERT INTO sections(id,course_id,title,position) VALUES(52,140,'Untagged track',2),(53,140,'Another untagged track',3)"
+        )
+        c.execute(
+            "INSERT INTO videos(id,course_id,section_id,position,title,minutes) VALUES"
+            "(501,140,52,1,'Confirmed ungraded',30),(502,140,53,1,'Other unknown section',30)"
+        )
+    row(3, 1, targets=(501,), topic="Undefined grade")
+    day = single_day(day_button(ui))
+    assert ids(day) == [501] and not day["offers"]
