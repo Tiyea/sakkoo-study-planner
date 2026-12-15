@@ -42,6 +42,13 @@ def package_url() -> str:
     return f"{SAKKOO_BASE}/student/order-package/{package_id}/"
 
 
+def video_player_url(video_id: int) -> str:
+    """Canonical portal player, never a stream or a credential-bearing URL."""
+    if type(video_id) is not int or video_id < 1:
+        raise ValueError("This lesson does not have a Sakkoo video ID.")
+    return f"{SAKKOO_BASE}/video-player/{video_id}/"
+
+
 class SessionExpired(SakkooError):
     def __init__(self) -> None:
         super().__init__("Sakkoo session expired. Paste a fresh cookie in Setup.")
@@ -189,7 +196,7 @@ class SakkooClient:
         in — the expired-session signal is a redirect AWAY from /video-player/
         (to /login or the course page). So we check the final URL, and as a
         belt-and-braces confirm the page actually has a sidebar."""
-        res = self.get(f"{SAKKOO_BASE}/video-player/{video_id}/")
+        res = self.get(video_player_url(video_id))
         if "/video-player/" not in urlparse(res.final_url).path:
             raise SessionExpired()
         return parsers.parse_player_page(res.html)

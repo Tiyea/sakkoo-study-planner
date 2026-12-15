@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from .. import db, paths
+from ..sakkoo.client import video_player_url
 from . import pdf_schedule as pdf
 from . import progress
 
@@ -299,14 +300,22 @@ def view(day, cat, day_id=None):
         return pdf.clock(value)
 
     timeline = []
+    shown_pick = set()
     reviews = {t["key"] for t in day["tasks"] if t.get("review")}
     for i, b in enumerate(day["blocks"]):
         block_id = blocks[i]["id"] if blocks else None
         start = day["windows"][0][0] + b["start"]
+        v = cat.videos.get(b["video"]) if b["kind"] == "video" else None
+        play = video_player_url(v["id"]) if v and v["catalog_synced_at"] and v["id"] > 0 else None
+        show_pick = b["kind"] == "video" and b["key"] not in shown_pick
+        if show_pick:
+            shown_pick.add(b["key"])
         timeline.append(
             dict(
                 b,
                 id=block_id,
+                play_url=play,
+                show_part_picker=show_pick,
                 needs_review=b["key"] in reviews,
                 start_time=clock(start),
                 end_time=clock(start + b["minutes"]),
@@ -358,6 +367,7 @@ def view(day, cat, day_id=None):
         day,
         id=day_id,
         task_groups=groups,
+        part_menus=pdf.part_options(day, cat) if not day_id else {},
         manual_order=bool(day.get("settings", {}).get(f"pdf_order_{day['week']}_{day['index']}")),
         windows_text=", ".join(f"{clock(a)}–{clock(b)}" for a, b in day["windows"]),
         deferred_minutes=deferred,

@@ -229,8 +229,9 @@ class Catalog:
         self.videos = {}
         self.tracks = defaultdict(list)
         for r in con.execute(
-            "SELECT v.*,s.title AS section_title,s.year FROM videos v "
+            "SELECT v.*,s.title AS section_title,s.year,c.synced_at AS catalog_synced_at FROM videos v "
             "JOIN sections s ON s.id=v.section_id AND s.course_id=v.course_id "
+            "JOIN courses c ON c.id=v.course_id "
             "WHERE v.removed=0 ORDER BY s.course_id,s.position,v.position,v.id"
         ):
             v = dict(r)
@@ -244,14 +245,21 @@ class Catalog:
         self.previous = {}
         self.legacy_practice = {}
         for r in con.execute("SELECT snapshot FROM pdf_plans ORDER BY day_id"):
-            tasks = json.loads(r[0])["tasks"]
-            for t in tasks:
+            saved = json.loads(r[0])
+            for t in saved["tasks"]:
                 if (
                     t["role"] == "Required"
                     and t["video"]
                     and t["status"] in ("Pending", "Overdue", "Fulfilled")
                 ):
-                    self.previous[t["key"]] = t
+                    prior = self.previous.get(t["key"], {})
+                    explicit = saved.get("part_choices", {}).get(t["key"]) == t["video"]
+                    same_fulfilled = (
+                        t["status"] == "Fulfilled"
+                        and prior.get("manual_part")
+                        and prior.get("video") == t["video"]
+                    )
+                    self.previous[t["key"]] = dict(t, manual_part=bool(explicit or same_fulfilled))
                 if t["kind"] == "practice" and t["key"] in self.done and "@" not in t["key"]:
                     self.legacy_practice[t["key"]] = t["title"]
         # Keep imports immutable; use just one revision of each older week.
@@ -433,11 +441,59 @@ def adjustment_key(task_key):
     return "pdf_exercises_" + task_key
 
 
+def can_pick_part(cat, anchor, candidate):
+    """Use only the active, unfinished parts of one confirmed lesson section."""
+    if (
+        not anchor
+        or not candidate
+        or candidate["track"] != anchor["track"]
+        or candidate["section_id"] != anchor["section_id"]
+        or candidate["status"] != "unwatched"
+        or not candidate["minutes"]
+        or candidate["minutes"] < 1
+    ):
+        return False
+    seconds = progress.raw_credit(cat.settings, candidate["id"], candidate["minutes"])
+    return seconds is not None and 0 <= seconds < candidate["minutes"] * 60
+
+
+def part_options(day, cat):
+    if not day.get("focus_day"):
+        return {}
+    eligible = [
+        t
+        for t in day["tasks"]
+        if t["role"] == "Required"
+        and t["kind"] == "video"
+        and t["status"] in ("Pending", "Overdue")
+        and t["minutes"] > 0
+    ]
+    used = {b["video"] for b in day["blocks"] if b["video"]}
+    used.update(t["video"] for t in day["tasks"] if t["kind"] == "video" and t["minutes"] > 0)
+    menus = {}
+    for task in eligible:
+        anchor = cat.videos.get(task["video"])
+        if not anchor:
+            continue
+        reserved = {vid for key, vid in day.get("auto_parts", {}).items() if key != task["key"]}
+        options = [
+            {"id": v["id"], "title": v["title"]}
+            for v in cat.tracks[anchor["track"]]
+            if (v["id"] == anchor["id"] or v["id"] not in used | reserved) and can_pick_part(cat, anchor, v)
+        ]
+        if len(options) > 1 or task["key"] in day.get("part_choices", {}):
+            menus[task["key"]] = options
+    return menus
+
+
 class Resolution:
-    def __init__(self, catalog, day, projected, asof, approvals, *, focus_day=False):
+    def __init__(self, catalog, day, projected, asof, approvals, *, focus_day=False, part_choices=None):
         self.cat, self.day, self.projected = catalog, day, projected
         self.asof, self.approvals = asof, approvals
         self.focus_day = focus_day
+        self.part_choices = (part_choices or {}) if focus_day else {}
+        self.applied_parts = {}
+        self.auto_parts = {}
         self.selected = set()
         self.targets = {}
 
@@ -470,7 +526,21 @@ class Resolution:
         previous = cat.previous.get(t.key, {})
         old = cat.videos.get(previous.get("video"))
         t.title, t.video = v["title"], target
-        credited = old and old in prefix and old["status"] == "watched"
+        credited = (
+            old
+            and old["status"] == "watched"
+            and (
+                old in prefix
+                or (
+                    self.focus_day
+                    and previous.get("manual_part")
+                    and old["track"] == v["track"]
+                    and old["section_id"] == v["section_id"]
+                )
+            )
+        )
+        if credited:
+            day.baseline[str(old["id"])] = cat.stamp(old["id"])
         if v["status"] == "watched" or credited:
             if credited:
                 t.title, t.video = old["title"], old["id"]
@@ -496,11 +566,22 @@ class Resolution:
         if not eligible:
             t.status, t.reason = "Shared", "Covered by another instruction block in this plan."
             return t
-        chosen = eligible[0]
-        if self.focus_day and grade and chosen != v:
+        automatic = eligible[0]
+        candidate = cat.videos.get(self.part_choices.get(t.key))
+        manual = (
+            can_pick_part(cat, automatic, candidate)
+            and candidate["id"] not in self.selected
+            and candidate["id"] not in reserved
+        )
+        if manual:
+            chosen = candidate
+            t.reason = f"Part chosen for this preview. PDF target: {v['title']}"
+        elif self.focus_day and grade and automatic != v:
+            chosen = automatic
             label = f"Chapter {stated[1]} · {v['title']}" if stated else v["title"]
             t.reason = f"Continue from your progress (Grade {grade}). PDF target: {label}"
         else:
+            chosen = automatic
             t.reason = (
                 "Earliest unfinished lesson in course order."
                 if chosen != v
@@ -509,7 +590,15 @@ class Resolution:
         plan = cat.instruction(t, chosen)
         if t.status == "Unresolved":
             return t
+        if self.focus_day:
+            self.auto_parts[t.key] = automatic["id"]
         reserved.add(t.video)
+        if manual:
+            # Keep independently assigned automatic slots stable and record
+            # the correct source of partial/completion credit on acceptance.
+            reserved.add(automatic["id"])
+            self.applied_parts[t.key] = chosen["id"]
+            day.baseline[str(chosen["id"])] = cat.stamp(chosen["id"])
         if t.video in self.selected:
             t.status, t.reason = "Shared", "Same unfinished lesson as another requirement today."
             t.minutes = 0
@@ -695,6 +784,7 @@ def generate(
     *,
     focus_day=False,
     include_review=False,
+    part_choices=None,
 ):
     if focus_day and len(indices) != 1:
         raise ValueError("Select exactly one PDF day to plan within its study windows.")
@@ -731,7 +821,9 @@ def generate(
             for r in cat.rows
             if stamp >= asof and r["due"] < asof and r["subject"] in subjects and r["id"] not in recovered
         ]
-        resolver = Resolution(cat, day, projected, asof, approvals, focus_day=focus_day)
+        resolver = Resolution(
+            cat, day, projected, asof, approvals, focus_day=focus_day, part_choices=part_choices
+        )
         resolver.required(current if focus_day else older + current)
         used_tracks = {cat.videos[v]["track"] for v in resolver.selected}
         day.dependencies = {
@@ -755,6 +847,11 @@ def generate(
                 }
             )
         if focus_day:
+            choices_snapshot = (
+                dict(part_choices=resolver.applied_parts, auto_parts=resolver.auto_parts)
+                if resolver.applied_parts
+                else {}
+            )
             day.blocks, deferred = focused_blocks(day.blocks, subjects, windows, manual_order=bool(order))
             days.append(
                 dict(
@@ -763,6 +860,7 @@ def generate(
                     deferred=deferred,
                     include_review=include_review,
                     reviews_excluded=excluded,
+                    **choices_snapshot,
                 )
             )
         else:

@@ -2,6 +2,23 @@
 {% macro duration(m, stacked=false) -%}
   {{ "{:,}".format(m) }} min{% if m >= 60 %} {% if stacked %}<span>{% endif %}({{ m // 60 }} h {{ m % 60 }} min){% if stacked %}</span>{% endif %}{% endif %}
 {%- endmacro %}
+{% macro part_picker(d, key, token) -%}
+  {% if token and key in d.part_menus %}
+  <details class="video-part">
+    <summary>Choose a different part</summary>
+    <form class="pdf-controls" hx-post="/api/pdf-plan/change" hx-target="#pdf-preview">
+      <input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="day" value="{{ d.index }}">
+      <input type="hidden" name="part_key" value="{{ key }}">
+      {% set picked=d.part_choices.get(key, 0) if d.part_choices is defined else 0 %}
+      <label>Part in this lesson<select name="part_video" dir="auto">
+        <option value="0" {% if not picked %}selected{% endif %}>Automatic (follow progress)</option>
+        {% for opt in d.part_menus[key] %}<option value="{{ opt.id }}" {% if opt.id==picked %}selected{% endif %}>{{ opt.title }}</option>{% endfor %}
+      </select></label>
+      <button class="btn secondary">Apply part</button>
+    </form>
+  </details>
+  {% endif %}
+{%- endmacro %}
 {% set weekday_names = ['Saturday','Sunday','Monday','Tuesday','Wednesday','Thursday','Friday'] %}
 {% for d in days %}
 <article class="card pdf-day" id="{{ 'accepted' if d.id else 'preview' }}-{{ d.index }}">
@@ -47,20 +64,23 @@
     <bdi>{{ s }}</bdi>{% if not loop.first %}<button class="btn secondary" name="move" value="-1">Earlier</button>{% endif %}
     {% if not loop.last %}<button class="btn secondary" name="move" value="1">Later</button>{% endif %}
   </form>{% endfor %}</details>{% endif %}
+  {% if token and d.part_menus %}<div id="part-choice-error-{{ d.index }}" aria-live="polite"></div>{% endif %}
   <div class="day-layout">
     {% if d.timeline %}
     <details open class="blocks"><summary>Study timeline</summary>
-      <form {% if d.id %}hx-post="/api/pdf-plan/{{ d.id }}/done" hx-target="next output" id="complete-{{ d.id }}"{% endif %}>
+      {% if d.id %}<form hx-post="/api/pdf-plan/{{ d.id }}/done" hx-target="next output" id="complete-{{ d.id }}">{% endif %}
       <ol class="pdf-timeline">
         {% for b in d.timeline %}
         <li class="segment {{ b.kind }}{{ ' finished' if b.done else '' }}">
           <time>{{ b.start_time }}–{{ b.end_time }}</time>
-          <span class="spot">{{ icon('tick' if b.done else ('rest' if b.kind=='rest' else 'play' if b.kind=='video' else 'pen')) }}</span>
+          {% if b.play_url %}<a class="spot" href="{{ b.play_url }}" target="_blank" rel="noopener noreferrer" aria-label="Open {{ b.title }} on Sakkoo" title="Open on Sakkoo">{{ icon('play') }}</a>
+          {% else %}<span class="spot"{% if b.kind=='video' %} title="Sakkoo link unavailable"{% endif %}>{{ icon('tick' if b.done else ('rest' if b.kind=='rest' else 'play' if b.kind=='video' else 'pen')) }}</span>{% endif %}
           <div class="slot">
             <div class="block-kind">{% if b.subject %}{{ b.subject }} · {% endif %}{{ duration(b.minutes) }} · {{ b.role }} {{ b.kind if b.kind!='rest' }} {{ b.chunk }}</div>
             {% if b.kind!='rest' %}<bdi>{{ b.title }}</bdi>{% endif %}
             {% if b.overflow %}<strong class="pill warn">Outside window</strong>{% endif %}
             {% if b.needs_review %}<strong class="pill warn">Exercise review needed</strong>{% endif %}
+            {% if b.show_part_picker %}{{ part_picker(d, b.key, token|default('')) }}{% endif %}
           </div>
           {% if not b.needs_review and d.id and b.kind!='rest' %}
           <label><input type="checkbox" name="block_ids" value="{{ b.id }}" {% if b.done %}checked disabled{% endif %}> {{ 'Completed' if b.done else 'Finished' }}</label>
@@ -68,8 +88,7 @@
         </li>
         {% endfor %}
       </ol>
-      {% if d.id %}<button class="btn secondary">Record selected completion</button>{% endif %}
-      </form><output aria-live="polite"></output>
+      {% if d.id %}<button class="btn secondary">Record selected completion</button></form><output aria-live="polite"></output>{% endif %}
     </details>
     {% endif %}
     <details open class="tasks"><summary>Assignments and progress</summary>
@@ -92,6 +111,7 @@
         {% if t.progress %}<div class="resume"><bdi>{{ t.progress }}</bdi></div>{% endif %}
         {% if t.title %}<div class="picked">Selected · <bdi>{{ t.title }}</bdi></div>{% endif %}
         {% if t.reason %}<div class="hint">{{ t.reason }}</div>{% endif %}
+        {% if later %}{{ part_picker(d, t.key, token|default('')) }}{% endif %}
         {% if d.id and t.key in d.bookmarks %}
           {% with mark=d.bookmarks[t.key] %}{% include "partials/bookmark.html" %}{% endwith %}
         {% elif t.source %}<div class="hint">{{ duration(t.minutes) }} · <bdi>{{ t.source }}</bdi></div>{% endif %}

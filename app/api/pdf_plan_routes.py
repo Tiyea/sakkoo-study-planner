@@ -166,6 +166,7 @@ def repreview(request: Request, day_id: int):
                 sleep=saved.get("sleep"),
                 focus_day=saved.get("focus_day", False),
                 include_review=saved.get("include_review", True),
+                part_choices=saved.get("part_choices", {}),
                 approvals=[],
             ),
             based_on=day_id,
@@ -186,6 +187,12 @@ def _stale(request):
     return _msg(request, "warn", "Progress, settings or the saved plan changed. Review a fresh preview.")
 
 
+def _part_error(request, day, message):
+    response = _msg(request, "error", message)
+    response.headers["HX-Retarget"] = f"#part-choice-error-{day}"
+    return response
+
+
 @router.post("/api/pdf-plan/change")
 def change(
     request: Request,
@@ -197,6 +204,8 @@ def change(
     decline: int = Form(0),
     practice_key: str = Form(""),
     exercises: str = Form("", max_length=500),
+    part_key: str = Form("", max_length=100),
+    part_video: int | None = Form(None, ge=0),
 ):
     with lock:
         draft = drafts.get(token)
@@ -204,7 +213,11 @@ def change(
         return _msg(request, "error", "Preview expired. Generate the plan again.")
     options, days, _ = draft
     selected = next((d for d in days if d["index"] == day), None)
-    if not selected or sum(map(bool, (approve, decline, move, practice_key))) != 1:
+    if (
+        not selected
+        or sum(map(bool, (approve, decline, move, practice_key, part_key))) != 1
+        or bool(part_key) != (part_video is not None)
+    ):
         return _msg(request, "error", "Choose one change on a day in this preview.")
     setting = None
     if approve or decline:
@@ -219,7 +232,7 @@ def change(
         if not any(t.get("can_adjust") and t["key"] == practice_key for t in selected["tasks"]):
             return _msg(request, "error", "Choose a pending exercise from this preview.")
         setting = pdf.adjustment_key(practice_key), " ".join(exercises.split())
-    else:
+    elif not part_key:
         order = selected["subjects"].copy()
         if subject not in order or move not in (-1, 1):
             return _msg(request, "error", "Choose a subject and direction.")
@@ -231,12 +244,33 @@ def change(
         con.execute("BEGIN IMMEDIATE")
         if not _fresh(con, draft):
             return _stale(request)
+        if part_key:
+            cat = pdf.Catalog(con, options["week"])
+            choices = pdf.part_options(selected, cat).get(part_key)
+            if choices is None or (part_video and part_video not in {v["id"] for v in choices}):
+                return _part_error(
+                    request, day, "Choose an available part of the same lesson in this day preview."
+                )
+            parts = dict(options.get("part_choices", {}))
+            if part_video:
+                parts[part_key] = part_video
+            else:
+                parts.pop(part_key, None)
+            changed = dict(options, part_choices=parts)
+            (check,) = pdf.generate(**changed)
+            if check.get("part_choices", {}) != parts:
+                return _part_error(request, day, "These part choices overlap. Choose another available part.")
+            options = changed
         if setting:
             con.execute(
                 "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 setting,
             )
-    return preview(request, options)
+    result = preview(request, options)
+    if part_key:
+        with lock:
+            drafts.pop(token, None)
+    return result
 
 
 @router.post("/api/pdf-plan/accept")
