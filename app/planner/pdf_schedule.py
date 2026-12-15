@@ -431,9 +431,10 @@ def adjustment_key(task_key):
 
 
 class Resolution:
-    def __init__(self, catalog, day, projected, asof, approvals):
+    def __init__(self, catalog, day, projected, asof, approvals, *, focus_day=False):
         self.cat, self.day, self.projected = catalog, day, projected
         self.asof, self.approvals = asof, approvals
+        self.focus_day = focus_day
         self.selected = set()
         self.targets = {}
 
@@ -477,7 +478,7 @@ class Resolution:
             return t
         eligible = [
             x
-            for x in prefix
+            for x in ([v] if self.focus_day else prefix)
             if x["status"] == "unwatched" and x["id"] not in self.projected and x["id"] not in reserved
         ]
         if not eligible:
@@ -576,7 +577,8 @@ class Resolution:
                 pair = pairs.get(rid)
                 if pair:
                     items.append(self.practice(pair, f"p:{pair['id']}", items))
-                else:
+                elif not self.focus_day:
+                    # Only the legacy/multi-day policy bundles work with a video.
                     items.extend([self.practice(row, f"p:{t.key}", [t], False) for t in list(items)])
             elif kind in ("practice", "review", "makeup"):
                 item = self.practice(row, f"p:{rid}")
@@ -597,7 +599,7 @@ class Resolution:
                     t.status = "Overdue"
                 self.day.tasks.append(t)
 
-    def extras(self, *, focus_day=False):
+    def extras(self):
         day, cat = self.day, self.cat
 
         def fits(items):
@@ -614,6 +616,9 @@ class Resolution:
                 vid = v["id"]
                 if v["status"] != "unwatched" or vid in self.selected or vid in self.projected:
                     continue
+                if self.focus_day and i <= limit:
+                    # Earlier lessons belong to the separate catch-up workflow.
+                    continue
                 key = f"extra:{day.week}:{day.index}:{vid}"
                 t = new_task(row, key, "video")
                 t.due = day.date
@@ -621,25 +626,27 @@ class Resolution:
                 plan = cat.instruction(t, v)
                 if t.status == "Unresolved":
                     break
-                p = self.practice(row, key + ":practice", [t], False, t.role)
-                p.due = day.date
-                if not fits([t, p]):
+                items = [t]
+                if not self.focus_day:
+                    p = self.practice(row, key + ":practice", [t], False, t.role)
+                    p.due = day.date
+                    items.append(p)
+                if not fits(items):
                     break
-                if (focus_day or i > limit) and [day.index, vid] not in self.approvals:
+                if i > limit and [day.index, vid] not in self.approvals:
                     day.offers.append(
                         dict(
                             video=vid,
                             title=v["title"],
                             subject=row["subject"],
-                            minutes=t.minutes + p.minutes,
-                            **({"catchup": True} if i <= limit else {}),
+                            minutes=sum(item.minutes for item in items),
                         )
                     )
                     break
                 t.reason = (
                     "Within the PDF target." if i <= limit else "Explicitly approved beyond the PDF target."
                 )
-                day.tasks.extend([t, p])
+                day.tasks.extend(items)
                 self.selected.add(vid)
                 day.baseline[str(vid)] = cat.stamp(vid)
                 day.watch[str(vid)] = plan
@@ -692,7 +699,7 @@ def generate(
             for r in cat.rows
             if stamp >= asof and r["due"] < asof and r["subject"] in subjects and r["id"] not in recovered
         ]
-        resolver = Resolution(cat, day, projected, asof, approvals)
+        resolver = Resolution(cat, day, projected, asof, approvals, focus_day=focus_day)
         resolver.required(current if focus_day else older + current)
         used_tracks = {cat.videos[v]["track"] for v in resolver.selected}
         day.dependencies = {
@@ -702,7 +709,7 @@ def generate(
         }
         day.practice_dependencies = {k: due for k, (s, due) in projected_practice.items() if s in subjects}
         day.projected = bool(day.dependencies or day.practice_dependencies)
-        resolver.extras(focus_day=focus_day)
+        resolver.extras()
         day.offers = [o for o in day.offers if [index, o["video"]] not in declines]
         day.blocks = timeline(day.tasks, subjects, windows)
         if stamp >= asof:

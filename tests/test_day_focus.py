@@ -20,7 +20,7 @@ WINDOWS = "12:30-18:45,22:00-00:00"
 
 
 def overloaded_tuesday():
-    # One legitimate PDF row maps to a whole course: 2,443 minutes before practice.
+    # One legitimate PDF row maps to a whole course: 2,443 minutes of instruction.
     videos = list(range(201, 242))
     with db.connect() as c:
         c.execute("INSERT INTO courses(id,title) VALUES(137,'English')")
@@ -121,6 +121,7 @@ def test_manual_priority_survives_change_and_short_windows(ui):
 
 def test_partial_video_only_credits_scheduled_chunk(ui):
     row(3, 1, targets=(108,))
+    row(3, 2, kind="practice", topic="Independent exercises", minutes=15)
     with db.connect() as c:
         c.execute("UPDATE videos SET minutes=180 WHERE id=108")
     html = day_button(ui, "22:30-24:00")
@@ -153,18 +154,30 @@ def test_no_complete_block_fits_or_earlier_subject_too_long(ui):
     assert_inside(d)
 
 
-def test_catchup_is_explicit_only_for_day_not_week_or_range(ui):
+def test_day_preview_uses_confirmed_lesson_and_offers_only_optional_ahead_work(ui):
     row(3, 1, targets=(106,))
     html = day_button(ui)
-    assert ids(single_day(html)) == [108] and "Add catch-up lesson" in html
-    extra = ui.post("/api/pdf-plan/change", data=dict(token=token(html), day=3, approve=107)).text
-    assert ids(single_day(extra)) == [108, 107]
+    day = single_day(html)
+    assert ids(day) == [106]
+    assert [offer["video"] for offer in day["offers"]] == [105]
+    assert day["offers"][0]["minutes"] == 30
+    assert "Beyond the PDF target" in html and "30 min instruction" in html
+    assert not single_day(day_button(ui, "10:00-11:00"))["offers"]
+    assert not [t for t in day["tasks"] if t["kind"] == "practice"]
+    denied = ui.post("/api/pdf-plan/change", data=dict(token=token(html), day=3, approve=107))
+    assert "Generate a fresh extra-lesson offer." in denied.text
+    extra = ui.post("/api/pdf-plan/change", data=dict(token=token(html), day=3, approve=105))
+    extra_day = single_day(extra.text)
+    assert ids(extra_day) == [106, 105]
+    assert [t["role"] for t in extra_day["tasks"]] == ["Required", "Approved extra"]
+    assert all(t["kind"] == "video" for t in extra_day["tasks"])
     for scope in ("week", "range"):
         many = preview(ui, scope=scope, day=3, day_from=3, day_to=4, windows=WINDOWS)
         days = drafts[token(many)][1]
         assert len(days) == (7 if scope == "week" else 2)
         original = next(d for d in days if d["index"] == 3)
         assert "focus_day" not in original and ids(original) == [108, 107, 106]
+        assert any(t["kind"] == "practice" for t in original["tasks"])
 
 
 @pytest.mark.parametrize(
@@ -214,3 +227,73 @@ def test_review_only_day_stays_empty_unless_enabled(ui):
     assert pdf.totals(off)["total"] == 0 and off["reviews_excluded"] == 1
     on = single_day(preview(ui, scope="day", day=3, windows="22:00-00:00", include_review="1"))
     assert on["deferred"][0]["minutes"] == 180 and not on["blocks"]
+
+
+def instruction_without_practice():
+    """A synthetic Persian-labeled PDF instruction cell with two lessons and zero tests."""
+    with db.connect() as c:
+        c.execute("INSERT INTO courses(id,title) VALUES(137,'English')")
+        c.execute("INSERT INTO sections(id,course_id,title,position) VALUES(2,137,'Lessons',1)")
+        c.executemany(
+            "INSERT INTO videos(id,course_id,section_id,position,title,minutes,status,note) "
+            "VALUES(?,137,2,?,?,?,'unwatched','')",
+            [(201, 1, "English synthetic part 1", 25), (202, 2, "English synthetic part 2", 35)],
+        )
+    video = row(3, 1, "English", targets=(201, 202), topic="درس نمونه", tests=0)
+    practice = row(
+        3, 2, "Physics", "practice", topic="حل تمرین حرکت", minutes=35, source="Synthetic exercises", tests=4
+    )
+    with db.connect() as c:
+        c.execute("UPDATE schedule_rows SET activity='ویدیو آموزشی' WHERE id=?", (video,))
+        c.execute("UPDATE schedule_rows SET activity='حل تمرین' WHERE id=?", (practice,))
+    return video, practice
+
+
+def test_day_preview_creates_practice_only_for_explicit_pdf_rows(ui):
+    video_row, practice_row = instruction_without_practice()
+    db.set_setting("test_min_default", "75")
+    with db.connect() as c:
+        before = c.execute("SELECT * FROM schedule_rows ORDER BY id").fetchall()
+
+    html = day_button(ui)
+    day = single_day(html)
+    assert ids(day) == [201, 202]
+    assert [(t["row"], t["minutes"]) for t in day["tasks"] if t["kind"] == "practice"] == [(practice_row, 35)]
+    assert pdf.totals(day)["practice"] == 35
+    assert not [b for b in day["blocks"] if b["subject"] == "English" and b["kind"] == "practice"]
+    assert "Default practice setting" not in html and "4 exercises" in html
+
+    db.set_setting("practice_policy_English", '{"minutes":20,"override":true}')
+    db.set_setting("practice_policy_Physics", '{"minutes":42,"override":true}')
+    html = day_button(ui)
+    day = single_day(html)
+    (practice,) = [t for t in day["tasks"] if t["kind"] == "practice"]
+    assert practice["row"] == practice_row and practice["minutes"] == 42 and "Subject override" in html
+    assert not day["deferred"]
+
+    # A shorter day still keeps the real exercise under deferred work.
+    short = single_day(day_button(ui, "10:00-11:15"))
+    assert [b["kind"] for b in short["deferred"]] == ["practice"]
+
+    # Week plans retain the older per-video planning policy.
+    legacy = pdf.generate(1, [3], windows_for(WINDOWS))[0]
+    assert sum(t["row"] == video_row and t["kind"] == "practice" for t in legacy["tasks"]) == 2
+    with db.connect() as c:
+        assert c.execute("SELECT * FROM schedule_rows ORDER BY id").fetchall() == before
+        assert not c.execute("SELECT 1 FROM practice_done").fetchone()
+
+
+def test_day_preview_keeps_one_explicit_practice_pair_and_progress(ui):
+    row(3, 1, targets=(108,), topic="درس نمونه")
+    exercise = row(3, 2, kind="practice", topic="درس نمونه", minutes=25)
+    html = day_button(ui)
+    day = single_day(html)
+    (practice,) = [t for t in day["tasks"] if t["kind"] == "practice"]
+    assert practice["row"] == exercise and practice["minutes"] == 25
+    assert practice["key"].endswith("@108")
+    assert practice["can_adjust"]
+    day_id = accept(ui, html)
+    accepted.record(day_id, set(_block_ids(day_id, "video") + _block_ids(day_id, "practice")))
+    refreshed = single_day(ui.post(f"/api/pdf-plan/{day_id}/repreview").text)
+    assert [t["status"] for t in refreshed["tasks"]] == ["Fulfilled", "Completed"]
+    assert not refreshed["blocks"] and not refreshed["deferred"]

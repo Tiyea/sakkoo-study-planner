@@ -18,7 +18,7 @@
       {{ meter(d.complete, d.tasks|length) }}
     </div>
   </header>
-  {% if d.focus_day %}<p class="hint"><strong>Study windows · {{ d.windows_text }}</strong> · Only this day's PDF assignments. Use Backlog &amp; catch-up for earlier assignments.</p>{% endif %}
+  {% if d.focus_day %}<p class="hint"><strong>Study windows · {{ d.windows_text }}</strong> · Only this day's PDF assignments. {% if not d.id %}Practice is not added automatically to videos. {% endif %}Use Backlog &amp; catch-up for earlier assignments.</p>{% endif %}
   {% if d.reviews_excluded %}<p class="hint">{{ d.reviews_excluded }} review {{ 'slot' if d.reviews_excluded == 1 else 'slots' }} (<bdi lang="fa">مرور</bdi>) left out of this plan. The PDF is unchanged.</p>{% endif %}
   <div class="pdf-stats">
     {% for label,key in [('Required instruction','video'),('Required practice','practice'),('Extra study','extra'),('Breaks','rest'),('Total planned','total'),('Available','capacity')] %}
@@ -125,7 +125,7 @@
   {% if token %}{% for o in d.offers %}
   <form class="pdf-controls offer" hx-post="/api/pdf-plan/change" hx-target="#pdf-preview">
     <input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="day" value="{{ d.index }}">
-    <p>{{ 'Optional catch-up' if o.catchup else 'Beyond the PDF target' }} · <bdi>{{ o.subject }}</bdi> · <bdi>{{ o.title }}</bdi> · {{ duration(o.minutes) }} study and practice</p>
+    <p>{{ 'Optional catch-up' if o.catchup else 'Beyond the PDF target' }} · <bdi>{{ o.subject }}</bdi> · <bdi>{{ o.title }}</bdi> · {{ duration(o.minutes) }} {{ 'instruction' if d.focus_day else 'study and practice' }}</p>
     <button class="btn secondary" name="approve" value="{{ o.video }}">{{ 'Add catch-up lesson' if o.catchup else 'Approve extra lesson' }}</button>
     <button class="btn secondary" name="decline" value="{{ o.video }}">Decline</button>
   </form>{% endfor %}{% endif %}
