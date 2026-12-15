@@ -30,6 +30,10 @@ def minute(text):
 def windows_for(spec):
     try:
         windows = [list(map(minute, part.strip().split("-"))) for part in spec.split(",")]
+        # 22:00–00:00 and 22:00–24:00 both end at the same boundary.
+        # This is not permission to extend planning into another day.
+        if len(windows[-1]) == 2 and 0 < windows[-1][0] < 1440 and windows[-1][1] == 0:
+            windows[-1][1] = 1440
         if (
             not windows
             or any(len(w) != 2 or w[0] >= w[1] for w in windows)
@@ -37,7 +41,9 @@ def windows_for(spec):
         ):
             raise ValueError
     except ValueError as exc:
-        raise ValueError("Enter ordered, non-overlapping windows such as 13:00-18:45,20:00-22:00.") from exc
+        raise ValueError(
+            "Enter ordered, non-overlapping windows such as 12:30-18:45,22:00-24:00. End at 24:00 or 00:00 for midnight."
+        ) from exc
     return windows
 
 
@@ -105,6 +111,7 @@ def make(
     week_id: int = Form(...),
     day: int = Form(0, ge=0, le=6),
     scope: str = Form(""),
+    include_review: bool = Form(False),
     plan_week: str = Form(""),
     day_from: int | None = Form(None, ge=0, le=6),
     day_to: int | None = Form(None, ge=0, le=6),
@@ -121,7 +128,19 @@ def make(
                 raise ValueError("Choose the first and last days in order.")
             indices = list(range(day_from, day_to + 1))
         wins = windows_for(windows or f"{window_start}-{window_end}")
-        return preview(request, dict(week=week_id, indices=indices, windows=wins, approvals=[]))
+        return preview(
+            request,
+            dict(
+                week=week_id,
+                indices=indices,
+                windows=wins,
+                approvals=[],
+                # The day button uses a bounded plan. Week, range and legacy
+                # requests retain their existing projections and recovery.
+                focus_day=scope == "day" and not plan_week,
+                include_review=include_review,
+            ),
+        )
     except ValueError as e:
         return _msg(request, "error", str(e))
 
@@ -145,6 +164,8 @@ def repreview(request: Request, day_id: int):
                 indices=[saved["index"]],
                 windows=saved["windows"],
                 sleep=saved.get("sleep"),
+                focus_day=saved.get("focus_day", False),
+                include_review=saved.get("include_review", True),
                 approvals=[],
             ),
             based_on=day_id,

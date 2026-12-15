@@ -292,6 +292,12 @@ def view(day, cat, day_id=None):
                     "SELECT id,position FROM plan_blocks WHERE plan_day_id=? ORDER BY position", (day_id,)
                 )
             )
+
+    def clock(value):
+        if day.get("focus_day") and value == 1440:
+            return "24:00"
+        return pdf.clock(value)
+
     timeline = []
     reviews = {t["key"] for t in day["tasks"] if t.get("review")}
     for i, b in enumerate(day["blocks"]):
@@ -302,8 +308,8 @@ def view(day, cat, day_id=None):
                 b,
                 id=block_id,
                 needs_review=b["key"] in reviews,
-                start_time=pdf.clock(start),
-                end_time=pdf.clock(start + b["minutes"]),
+                start_time=clock(start),
+                end_time=clock(start + b["minutes"]),
                 done=(
                     (f"done_block_{block_id}" in cat.settings and b["video"] not in reset)
                     or states.get(b["key"]) in ("Completed", "Fulfilled")
@@ -333,14 +339,36 @@ def view(day, cat, day_id=None):
                 bookmarks[b["key"]] = progress.bookmark(day_id, v, seconds)
             except ValueError as exc:
                 warnings.add(str(exc))
+    summary = pdf.totals(day)
+    deferred = {}
+    scheduled = {}
+    for b in day.get("deferred", []):
+        deferred[b["key"]] = deferred.get(b["key"], 0) + b["minutes"]
+    for b in timeline:
+        if b["key"]:
+            scheduled[b["key"]] = scheduled.get(b["key"], 0) + b["minutes"]
+    visible, later = [], []
+    for task in day["tasks"]:
+        key = task["key"]
+        (later if key in deferred and key not in scheduled else visible).append(task)
+    groups = [(False, visible)]
+    if deferred:
+        groups.append((True, later))
     return dict(
         day,
         id=day_id,
+        task_groups=groups,
+        manual_order=bool(day.get("settings", {}).get(f"pdf_order_{day['week']}_{day['index']}")),
+        windows_text=", ".join(f"{clock(a)}–{clock(b)}" for a, b in day["windows"]),
+        deferred_minutes=deferred,
+        deferred_total=sum(deferred.values()),
+        scheduled_minutes=scheduled,
+        deferred_video=sum(b["minutes"] for b in day.get("deferred", []) if b["kind"] == "video"),
         bookmarks=bookmarks,
         states=states,
         saved_cutoff=pdf.clock(day["sleep"]) if day.get("sleep") is not None else None,
         timeline=timeline,
-        totals=pdf.totals(day),
+        totals=summary,
         complete=sum(s in ("Completed", "Fulfilled") for s in states.values()),
         warnings=sorted(warnings),
     )

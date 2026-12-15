@@ -53,7 +53,8 @@
         <button class="btn secondary" name="scope" value="week">Preview week</button>
       </div>
     </div>
-    <p class="hint" id="window-help">Only these windows count as study time. Separate 24-hour ranges with a comma. Calendar sync is manual.</p>
+    <label class="inline-field"><input type="checkbox" name="include_review" value="1">Include <bdi lang="fa">مرور</bdi> (review) in day preview</label>
+    <p class="hint" id="window-help">Only these windows count as study time. Example: <bdi>12:30-18:45,22:00-24:00</bdi>. For midnight, use 24:00 or 00:00 as the end. Calendar sync is manual.</p>
     <details class="range">
       <summary>Day range</summary>
       <div class="row timing">{% for field in ['day_from','day_to'] %}

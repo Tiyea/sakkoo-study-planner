@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections import defaultdict
+from collections import defaultdict, deque
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -129,6 +129,66 @@ def timeline(tasks, subjects, windows):
     return blocks
 
 
+def focused_blocks(proposed, subjects, windows, *, manual_order=False):
+    """Fit whole PDF chunks; keep unscheduled work separate and untimed.
+
+    Keep the existing order when it fits. On an overloaded day, give each
+    subject a turn in PDF order before repeating the first. A manually saved
+    subject order takes precedence over that rotation. Never advance past a
+    subject's unfinished first piece (including prerequisites for practice).
+    """
+    if not any(b["overflow"] for b in proposed):
+        return proposed, []
+
+    queues = {subject: deque() for subject in subjects}
+    for block in proposed:
+        if block["kind"] != "rest":
+            queues[block["subject"]].append(block)
+    order = [s for s in subjects if queues[s]]
+    first = windows[0][0]
+    scheduled = []
+    end = None
+    for start, stop in windows:
+        while order:
+            cursor = max(start, end) if end is not None else start
+            # A long gap already provides a break, but no gap is study time.
+            rest = REST_MIN if end is not None and cursor - end < REST_MIN else 0
+            choices = order[:1] if manual_order else order
+            subject = next((s for s in choices if cursor + rest + queues[s][0]["minutes"] <= stop), None)
+            if subject is None:
+                break
+            block = queues[subject].popleft()
+            if rest:
+                scheduled.append(
+                    dict(
+                        kind="rest",
+                        start=cursor - first,
+                        minutes=rest,
+                        overflow=False,
+                        key="",
+                        title="Rest",
+                        subject="",
+                        video=None,
+                        chunk="",
+                        role="Rest",
+                    )
+                )
+                cursor += rest
+            scheduled.append(dict(block, start=cursor - first, overflow=False))
+            end = cursor + block["minutes"]
+            if not queues[subject]:
+                order.remove(subject)
+            elif not manual_order:
+                order.remove(subject)
+                order.append(subject)
+    deferred = [
+        dict(key=b["key"], minutes=b["minutes"], chunk=b["chunk"], kind=b["kind"])
+        for subject in subjects
+        for b in queues[subject]
+    ]
+    return scheduled, deferred
+
+
 def totals(day):
     blocks = day["blocks"]
     windows = day["windows"]
@@ -138,13 +198,19 @@ def totals(day):
     sleep = day.get("sleep")  # Compatibility with older accepted snapshots.
     if sleep is not None and sleep < windows[0][0] and sleep < 6 * 60:
         sleep += 1440
+    end_label = clock(finish)
+    if day.get("focus_day"):
+        if not blocks:
+            end_label = "—"
+        elif finish == 1440:
+            end_label = "24:00"
     return dict(
         capacity=capacity,
         total=total,
-        finish=clock(finish),
+        finish=end_label,
         remaining=capacity - total,
         deficit=max(0, total - capacity, finish - windows[-1][1]),
-        midnight=finish >= 1440,
+        midnight=finish > 1440 or (finish == 1440 and not day.get("focus_day")),
         sleep=bool(blocks) and sleep is not None and finish > sleep,
         rest=sum(b["minutes"] for b in blocks if b["kind"] == "rest"),
         video=sum(b["minutes"] for b in blocks if b["role"] == "Required" and b["kind"] == "video"),
@@ -531,7 +597,7 @@ class Resolution:
                     t.status = "Overdue"
                 self.day.tasks.append(t)
 
-    def extras(self):
+    def extras(self, *, focus_day=False):
         day, cat = self.day, self.cat
 
         def fits(items):
@@ -559,10 +625,14 @@ class Resolution:
                 p.due = day.date
                 if not fits([t, p]):
                     break
-                if i > limit and [day.index, vid] not in self.approvals:
+                if (focus_day or i > limit) and [day.index, vid] not in self.approvals:
                     day.offers.append(
                         dict(
-                            video=vid, title=v["title"], subject=row["subject"], minutes=t.minutes + p.minutes
+                            video=vid,
+                            title=v["title"],
+                            subject=row["subject"],
+                            minutes=t.minutes + p.minutes,
+                            **({"catchup": True} if i <= limit else {}),
                         )
                     )
                     break
@@ -575,7 +645,20 @@ class Resolution:
                 day.watch[str(vid)] = plan
 
 
-def generate(week, indices, windows, sleep=None, approvals=(), asof=None, declines=()):
+def generate(
+    week,
+    indices,
+    windows,
+    sleep=None,
+    approvals=(),
+    asof=None,
+    declines=(),
+    *,
+    focus_day=False,
+    include_review=False,
+):
+    if focus_day and len(indices) != 1:
+        raise ValueError("Select exactly one PDF day to plan within its study windows.")
     asof = (asof or today()).isoformat()
     with db.connect() as con:
         cat = Catalog(con, week)
@@ -585,6 +668,12 @@ def generate(week, indices, windows, sleep=None, approvals=(), asof=None, declin
         when = cat.start + timedelta(days=index)
         stamp = when.isoformat()
         current = [r for r in cat.rows if r["week_id"] == week and r["day"] == index]
+        # Exclude only the confirmed PDF review category, never an incidental
+        # word in a topic, a make-up slot or an exercise that needs review.
+        excluded = 0
+        if focus_day and not include_review:
+            excluded = sum(r["row_type"] == "review" for r in current)
+            current = [r for r in current if r["row_type"] != "review"]
         subjects = list(dict.fromkeys(r["subject"] for r in current))
         order = json.loads(cat.settings.get(f"pdf_order_{week}_{index}", "[]"))
         subjects.sort(key=lambda s: order.index(s) if s in order else len(order))
@@ -604,7 +693,7 @@ def generate(week, indices, windows, sleep=None, approvals=(), asof=None, declin
             if stamp >= asof and r["due"] < asof and r["subject"] in subjects and r["id"] not in recovered
         ]
         resolver = Resolution(cat, day, projected, asof, approvals)
-        resolver.required(older + current)
+        resolver.required(current if focus_day else older + current)
         used_tracks = {cat.videos[v]["track"] for v in resolver.selected}
         day.dependencies = {
             str(v): due
@@ -613,7 +702,7 @@ def generate(week, indices, windows, sleep=None, approvals=(), asof=None, declin
         }
         day.practice_dependencies = {k: due for k, (s, due) in projected_practice.items() if s in subjects}
         day.projected = bool(day.dependencies or day.practice_dependencies)
-        resolver.extras()
+        resolver.extras(focus_day=focus_day)
         day.offers = [o for o in day.offers if [index, o["video"]] not in declines]
         day.blocks = timeline(day.tasks, subjects, windows)
         if stamp >= asof:
@@ -626,5 +715,17 @@ def generate(week, indices, windows, sleep=None, approvals=(), asof=None, declin
                     if t.role == "Required" and t.kind == "practice" and t.status in ("Pending", "Overdue")
                 }
             )
-        days.append(day.snapshot())
+        if focus_day:
+            day.blocks, deferred = focused_blocks(day.blocks, subjects, windows, manual_order=bool(order))
+            days.append(
+                dict(
+                    day.snapshot(),
+                    focus_day=True,
+                    deferred=deferred,
+                    include_review=include_review,
+                    reviews_excluded=excluded,
+                )
+            )
+        else:
+            days.append(day.snapshot())
     return days

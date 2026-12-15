@@ -1,4 +1,7 @@
 {% from "folio.html" import icon, meter %}
+{% macro duration(m, stacked=false) -%}
+  {{ "{:,}".format(m) }} min{% if m >= 60 %} {% if stacked %}<span>{% endif %}({{ m // 60 }} h {{ m % 60 }} min){% if stacked %}</span>{% endif %}{% endif %}
+{%- endmacro %}
 {% set weekday_names = ['Saturday','Sunday','Monday','Tuesday','Wednesday','Thursday','Friday'] %}
 {% for d in days %}
 <article class="card pdf-day" id="{{ 'accepted' if d.id else 'preview' }}-{{ d.index }}">
@@ -11,18 +14,24 @@
       </div>
     </div>
     <div class="fulfillment">
-      <span>Completed or fulfilled <b>{{ d.complete }}/{{ d.tasks|length }}</b></span>
+      <span>{{ 'PDF assignments fulfilled' if d.focus_day else 'Completed or fulfilled' }} <b>{{ d.complete }}/{{ d.tasks|length }}</b></span>
       {{ meter(d.complete, d.tasks|length) }}
     </div>
   </header>
+  {% if d.focus_day %}<p class="hint"><strong>Study windows · {{ d.windows_text }}</strong> · Only this day's PDF assignments. Use Backlog &amp; catch-up for earlier assignments.</p>{% endif %}
+  {% if d.reviews_excluded %}<p class="hint">{{ d.reviews_excluded }} review {{ 'slot' if d.reviews_excluded == 1 else 'slots' }} (<bdi lang="fa">مرور</bdi>) left out of this plan. The PDF is unchanged.</p>{% endif %}
   <div class="pdf-stats">
     {% for label,key in [('Required instruction','video'),('Required practice','practice'),('Extra study','extra'),('Breaks','rest'),('Total planned','total'),('Available','capacity')] %}
-      <div><span>{{ label }}</span><b>{{ d.totals[key] }}m</b></div>
+      <div><span>{{ label }}</span><b>{{ duration(d.totals[key], true) }}</b></div>
     {% endfor %}
     <div><span>Estimated finish</span><b>{{ d.totals.finish }}</b></div>
   </div>
-  {% if d.totals.deficit %}<p class="msg warn">Needs {{ d.totals.deficit }} additional minutes. Adjust the study windows and preview again.</p>
-  {% else %}<p class="hint">{{ d.totals.remaining }} minutes available after planned work.</p>{% endif %}
+  {% if d.deferred_total %}
+  <p class="msg warn">Deferred · {{ duration(d.deferred_total) }} of study not scheduled. No extra hours or days were added.</p>
+  {% if not d.timeline %}<p class="hint">No complete block fits. Try a longer window or change the subject order.</p>
+  {% elif d.totals.remaining %}<p class="hint">{{ duration(d.totals.remaining) }} unused. The next blocks and breaks don’t fit the remaining time slots.</p>{% endif %}
+  {% elif d.totals.deficit %}<p class="msg warn">Needs {{ d.totals.deficit }} additional minutes{% if d.totals.deficit >= 60 %} ({{ d.totals.deficit // 60 }} h {{ d.totals.deficit % 60 }} min){% endif %}. Adjust the study windows and preview again.</p>
+  {% else %}<p class="hint">{{ duration(d.totals.remaining) }} available after planned work.</p>{% endif %}
   {% if d.totals.midnight or d.totals.sleep %}<p class="msg warn">{{ 'The estimate reaches the following day. ' if d.totals.midnight }}{{ 'The estimate crosses the cutoff saved with this plan.' if d.totals.sleep }}</p>{% endif %}
   {% if d.tasks|selectattr('status','equalto','Unresolved')|list %}<p class="msg warn">Timing is incomplete. Review unresolved assignments before relying on the finish estimate.</p>{% endif %}
   {% if d.id and d.warnings %}
@@ -31,6 +40,7 @@
     <button class="btn secondary">Preview this day from actual progress</button>
     <small>{% if d.saved_cutoff %}Keeps this day’s saved cutoff ({{ d.saved_cutoff }}). To use study windows alone, start a new preview above.{% else %}To project multiple days together, preview a range or week above.{% endif %}</small>
   </form>{% endif %}
+  {% if d.deferred_total and d.subjects|length > 1 %}<p class="hint">{% if d.manual_order %}Using your chosen subject order.{% else %}The full workload didn’t fit, so subjects take turns in PDF order. Change subject order to set a strict priority.{% endif %}</p>{% endif %}
   {% if token and d.subjects|length > 1 %}<details class="subject-order"><summary>Change subject order</summary>
   {% for s in d.subjects %}<form class="row" hx-post="/api/pdf-plan/change" hx-target="#pdf-preview">
     <input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="day" value="{{ d.index }}"><input type="hidden" name="subject" value="{{ s }}">
@@ -47,7 +57,7 @@
           <time>{{ b.start_time }}–{{ b.end_time }}</time>
           <span class="spot">{{ icon('tick' if b.done else ('rest' if b.kind=='rest' else 'play' if b.kind=='video' else 'pen')) }}</span>
           <div class="slot">
-            <div class="block-kind">{{ b.minutes }}m · {{ b.role }} {{ b.kind if b.kind!='rest' }} {{ b.chunk }}</div>
+            <div class="block-kind">{% if b.subject %}{{ b.subject }} · {% endif %}{{ duration(b.minutes) }} · {{ b.role }} {{ b.kind if b.kind!='rest' }} {{ b.chunk }}</div>
             {% if b.kind!='rest' %}<bdi>{{ b.title }}</bdi>{% endif %}
             {% if b.overflow %}<strong class="pill warn">Outside window</strong>{% endif %}
             {% if b.needs_review %}<strong class="pill warn">Exercise review needed</strong>{% endif %}
@@ -63,20 +73,28 @@
     </details>
     {% endif %}
     <details open class="tasks"><summary>Assignments and progress</summary>
-      {% for t in d.tasks %}
+      {% for later, items in d.task_groups %}
+      {% if later %}<details class="deferred-work">
+        <summary>Deferred work · {{ duration(d.deferred_total) }}</summary>
+        <p class="hint">Not on the timeline or calendar. Full required instruction: {{ duration(d.totals.video + d.deferred_video) }}. Full required practice: {{ duration(d.totals.practice + d.deferred_total - d.deferred_video) }}. Breaks are counted only for scheduled work.</p>
+      {% endif %}
+      {% for t in items %}
       <div class="pdf-assignment">
         <div class="task-title">
           <strong><bdi>{{ t.subject }}</bdi></strong>
           <small>{{ t.role }} {{ 'instruction' if t.kind=='video' else t.kind }}</small>
           <span class="pill {{ 'ok' if d.states[t.key] in ['Completed','Fulfilled'] else 'warn' if d.states[t.key] in ['Overdue','Unresolved'] else '' }}">{{ d.states[t.key] }}</span>
         </div>
+        {% if t.key in d.deferred_minutes %}
+        <div class="hint">{% if t.key in d.scheduled_minutes %}In this plan: {{ duration(d.scheduled_minutes[t.key]) }} · {% endif %}Deferred: {{ duration(d.deferred_minutes[t.key]) }}</div>
+        {% endif %}
         <div class="brief">PDF · <bdi>{{ t.original }}</bdi> <small>· due {{ t.due }}</small></div>
         {% if t.progress %}<div class="resume"><bdi>{{ t.progress }}</bdi></div>{% endif %}
         {% if t.title %}<div class="picked">Selected · <bdi>{{ t.title }}</bdi></div>{% endif %}
         {% if t.reason %}<div class="hint">{{ t.reason }}</div>{% endif %}
         {% if d.id and t.key in d.bookmarks %}
           {% with mark=d.bookmarks[t.key] %}{% include "partials/bookmark.html" %}{% endwith %}
-        {% elif t.source %}<div class="hint">{{ t.minutes }}m · <bdi>{{ t.source }}</bdi></div>{% endif %}
+        {% elif t.source %}<div class="hint">{{ duration(t.minutes) }} · <bdi>{{ t.source }}</bdi></div>{% endif %}
         {% if t.review %}<div class="msg warn">{{ t.review }}{% if d.id %} Generate a new preview to review this task.{% endif %}</div>{% endif %}
         {% if t.reconcile and t.video %}
         <form class="pdf-controls" hx-post="/api/pdf-plan/confirm-position" hx-target="next output">
@@ -98,15 +116,17 @@
           </form>
         </details>{% endif %}
       </div>
-      {% else %}<p class="hint">No assignments on this day.</p>
+      {% else %}{% if not d.tasks %}<p class="hint">{{ 'No other assignments on this day.' if d.reviews_excluded else 'No assignments on this day.' }}</p>{% endif %}
+      {% endfor %}
+      {% if later %}</details>{% endif %}
       {% endfor %}
     </details>
   </div>
   {% if token %}{% for o in d.offers %}
   <form class="pdf-controls offer" hx-post="/api/pdf-plan/change" hx-target="#pdf-preview">
     <input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="day" value="{{ d.index }}">
-    <p>Beyond the PDF target · <bdi>{{ o.subject }}</bdi> · <bdi>{{ o.title }}</bdi> · {{ o.minutes }}m study and practice</p>
-    <button class="btn secondary" name="approve" value="{{ o.video }}">Approve extra lesson</button>
+    <p>{{ 'Optional catch-up' if o.catchup else 'Beyond the PDF target' }} · <bdi>{{ o.subject }}</bdi> · <bdi>{{ o.title }}</bdi> · {{ duration(o.minutes) }} study and practice</p>
+    <button class="btn secondary" name="approve" value="{{ o.video }}">{{ 'Add catch-up lesson' if o.catchup else 'Approve extra lesson' }}</button>
     <button class="btn secondary" name="decline" value="{{ o.video }}">Decline</button>
   </form>{% endfor %}{% endif %}
 </article>
